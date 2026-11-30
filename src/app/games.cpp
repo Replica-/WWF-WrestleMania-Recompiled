@@ -16,6 +16,7 @@ const std::vector<game_info> &game_list()
 		{ "nbajamse", "NBA JAM T.E. Special Edition", "1994/2025 - rev 5.02 de Asure (fuente = ROM)", "1994/2025 - Asure's rev 5.02 (source = ROM)",  "T-Unit",    true },
 		{ "nbahangt", "NBA Hangtime",                 "1996 - ver L1.3 o L1.1 (romset MAME)",         "1996 - ver L1.3 or L1.1 (MAME romset)",        "Wolf Unit", false },
 		{ "nbamht",   "NBA Maximum Hangtime",         "1996 - ver 1.3 (fuente = ROM) o 1.03",         "1996 - ver 1.3 (source = ROM) or 1.03",        "Wolf Unit", true },
+		{ "wwfmania", "WWF WrestleMania",             "1995 - rev 1.30 (fuente = ROM) o 1.20",        "1995 - rev 1.30 (source = ROM) or 1.20",       "Wolf Unit", true },
 	};
 	return list;
 }
@@ -81,6 +82,25 @@ static const prog_version mht_versions[] = {
 	{ "1.03", { "mhtu54_v103.bin (MAME nbamht)", 0x21b0d9e1 }, { "mhtu63_v103.bin", 0xc6fdbb97 } },
 };
 
+// WWF WrestleMania (MAME wwfmania): same Wolf-unit image layout as Hangtime, without u110-u113
+static const prog_version wwf_versions[] = {
+	{ "1.30", { "wwf_game_rom_l1.30.u54", 0xeeb7bf58 }, { "wwf_game_rom_l1.30.u63", 0x09759529 } },
+	{ "1.20", { "wwf_game_rom_l1.20.u54 (MAME wwfmaniab)", 0x1b2dce48 }, { "wwf_game_rom_l1.20.u63", 0x1262f0bb } },
+};
+static const rom_desc wwf_dcs[4] = {
+	{ "wwf_music-spch_l1.u2", 0xa9acb250 }, { "wwf_music-spch_l1.u3", 0x9442b6c9 },
+	{ "wwf_music-spch_l1.u4", 0xcee78fac }, { "wwf_music-spch_l1.u5", 0x5b31fd40 } };
+struct gfx_desc { rom_desc r; uint32_t off; };
+static const gfx_desc wwf_gfx[16] = {
+	{ { "wwf_image_rom_l1.u133", 0x5e1b1e3d }, 0x0000000 }, { { "wwf_image_rom_l1.u132", 0x5943b3b2 }, 0x0000001 },
+	{ { "wwf_image_rom_l1.u131", 0x0815db22 }, 0x0000002 }, { { "wwf_image_rom_l1.u130", 0x9ee9a145 }, 0x0000003 },
+	{ { "wwf_image_rom_l1.u129", 0xc644c2f4 }, 0x0400000 }, { { "wwf_image_rom_l1.u128", 0xfcda4e9a }, 0x0400001 },
+	{ { "wwf_image_rom_l1.u127", 0x45be7428 }, 0x0400002 }, { { "wwf_image_rom_l1.u126", 0xeaa276a8 }, 0x0400003 },
+	{ { "wwf_image_rom_l1.u125", 0xa19ebeed }, 0x0800000 }, { { "wwf_image_rom_l1.u124", 0xdc7d3dbb }, 0x0800001 },
+	{ { "wwf_image_rom_l1.u123", 0xe0ade56f }, 0x0800002 }, { { "wwf_image_rom_l1.u122", 0x2800c78d }, 0x0800003 },
+	{ { "wwf_image_rom_l1.u121", 0xa28ffcba }, 0x0c00000 }, { { "wwf_image_rom_l1.u120", 0x3a05d371 }, 0x0c00001 },
+	{ { "wwf_image_rom_l1.u119", 0x97ffa659 }, 0x0c00002 }, { { "wwf_image_rom_l1.u118", 0x46668e97 }, 0x0c00003 } };
+
 // ---------------------------------------------------------------------------
 game_catalog::game_catalog(const std::string &base_dir, const std::string &extra_rom_dir) : m_base(base_dir), m_extra(extra_rom_dir) {}
 
@@ -132,6 +152,19 @@ static bool wolf_gfx_ok(rom_pool &p)
 	for (auto &x : ht_gfx) if (!have(p, x.r)) return false;
 	return true;
 }
+static bool wwf_gfx_ok(rom_pool &p)
+{
+	for (auto &x : wwf_gfx) if (!have(p, x.r)) return false;
+	return true;
+}
+
+static bool is_wolf(const std::string &id) { return id == "nbahangt" || id == "nbamht" || id == "wwfmania"; }
+static const prog_version *wolf_version(rom_pool &p, const std::string &id)
+{
+	if (id == "nbahangt") return find_version(p, ht_versions);
+	if (id == "wwfmania") return find_version(p, wwf_versions);
+	return find_version(p, mht_versions);
+}
 
 bool game_catalog::available(const game_info &g, std::string &why)
 {
@@ -181,6 +214,16 @@ bool game_catalog::from_roms(const game_info &g, std::string &why)
 			              "Copy the ZIP of the nba-hangtime repository (ROMS/7M_13M) or nbamht.zip (MAME) to roms/");
 		else
 			why = tr("Faltan graficos/sonido: copia nbahangt.zip (MAME) en roms/", "Graphics/sound missing: copy nbahangt.zip (MAME) to roms/");
+		return false;
+	}
+	if (id == "wwfmania")
+	{
+		const prog_version *v = find_version(p, wwf_versions);
+		if (v && wwf_gfx_ok(p) && have_all(p, wwf_dcs, 4)) return true;
+		why = tr("Copia el romset MAME wwfmania.zip en roms/ (o compila el juego desde el codigo fuente en data/wwfmania/; "
+		         "la musica y las voces siempre salen de wwf_music-spch_l1.u2-u5)",
+		         "Copy the MAME romset wwfmania.zip to roms/ (or build the game from its source code into data/wwfmania/; "
+		         "music and speech always come from wwf_music-spch_l1.u2-u5)");
 		return false;
 	}
 	why = tr("juego desconocido", "unknown game");
@@ -236,20 +279,21 @@ static bool load_snd(rom_pool &p, const rom_desc *snd, tunit_roms &r, std::strin
 	return true;
 }
 
-static void load_dcs_words(rom_pool &p, std::vector<u16> &dcs)
+static void load_dcs_words(rom_pool &p, std::vector<u16> &dcs, const rom_desc *tbl = ht_dcs)
 {
 	dcs.assign(0x400000, 0xff);
 	std::vector<u8> d;
 	for (int k = 0; k < 4; k++)
-		if (p.get("", ht_dcs[k].crc, d))
+		if (p.get("", tbl[k].crc, d))
 			for (size_t j = 0; j < d.size() && j < 0x100000; j++) dcs[k * 0x100000 + j] = d[j];
 }
 
-static bool load_wolf_gfx(rom_pool &p, std::vector<u8> &gfx, std::string &err)
+template <class T, size_t N>
+static bool load_wolf_gfx_tbl(rom_pool &p, const T (&tbl)[N], std::vector<u8> &gfx, std::string &err)
 {
 	std::vector<u8> d;
 	gfx.assign(0x2000000, 0);
-	for (auto &x : ht_gfx)
+	for (auto &x : tbl)
 	{
 		if (!load_desc(p, x.r, d, err)) return false;
 		u32 base = x.off & ~3u, lane = x.off & 3u;
@@ -257,12 +301,17 @@ static bool load_wolf_gfx(rom_pool &p, std::vector<u8> &gfx, std::string &err)
 	}
 	return true;
 }
+static bool load_wolf_gfx(rom_pool &p, const std::string &id, std::vector<u8> &gfx, std::string &err)
+{
+	return id == "wwfmania" ? load_wolf_gfx_tbl(p, wwf_gfx, gfx, err) : load_wolf_gfx_tbl(p, ht_gfx, gfx, err);
+}
 
 std::unique_ptr<arcade_machine> game_catalog::create(const game_info &g, std::string &err)
 {
 	std::string id = g.id;
 	rom_pool &p = pool();
-	bool wolf = id == "nbamht" || id == "nbahangt";
+	bool wolf = is_wolf(id);
+	bool wwf = id == "wwfmania";
 	std::string why;
 	if (!from_roms(g, why))
 	{
@@ -280,8 +329,8 @@ std::unique_ptr<arcade_machine> game_catalog::create(const game_info &g, std::st
 			wunit_roms r;
 			r.program = std::move(prog);
 			r.gfx = std::move(gfx);
-			load_dcs_words(p, r.dcs);     // music/speech ROMs are not part of the source release
-			return std::make_unique<wunit_machine>(std::move(r), 528);
+			load_dcs_words(p, r.dcs, wwf ? wwf_dcs : ht_dcs);     // music/speech ROMs are not part of the source release
+			return std::make_unique<wunit_machine>(std::move(r), 528, wwf);
 		}
 		tunit_roms r;
 		r.program = std::move(prog);
@@ -316,13 +365,14 @@ std::unique_ptr<arcade_machine> game_catalog::create(const game_info &g, std::st
 	}
 	if (wolf)
 	{
-		const prog_version *v = id == "nbahangt" ? find_version(p, ht_versions) : find_version(p, mht_versions);
+		const prog_version *v = wolf_version(p, id);
 		wunit_roms r;
+		if (!v) { err = why; return nullptr; }
 		if (!load_desc(p, v->u54, lo, err) || !load_desc(p, v->u63, hi, err)) return nullptr;
 		interleave(lo, hi, r.program);
-		if (!load_wolf_gfx(p, r.gfx, err)) return nullptr;
-		load_dcs_words(p, r.dcs);
-		return std::make_unique<wunit_machine>(std::move(r), 528);
+		if (!load_wolf_gfx(p, id, r.gfx, err)) return nullptr;
+		load_dcs_words(p, r.dcs, wwf ? wwf_dcs : ht_dcs);
+		return std::make_unique<wunit_machine>(std::move(r), 528, wwf);
 	}
 	err = tr("juego desconocido", "unknown game");
 	return nullptr;
@@ -348,7 +398,7 @@ bool game_catalog::program_image(const game_info &g, std::vector<u8> &out, std::
 	}
 	else
 	{
-		const prog_version *v = id == "nbahangt" ? find_version(p, ht_versions) : find_version(p, mht_versions);
+		const prog_version *v = wolf_version(p, id);
 		if (!v || !load_desc(p, v->u54, lo, err) || !load_desc(p, v->u63, hi, err)) return false;
 	}
 	interleave(lo, hi, out);
@@ -364,8 +414,9 @@ std::string game_catalog::version_label(const game_info &g)
 	rom_pool &p = pool();
 	if (from_roms(g, why))
 	{
-		const prog_version *v = id == "nbahangt" ? find_version(p, ht_versions) : find_version(p, mht_versions);
+		const prog_version *v = wolf_version(p, id);
 		return v ? v->label : "";
 	}
-	return uses_data_dir(g) ? (id == "nbahangt" ? "L1.3" : "1.3") : "";
+	if (!uses_data_dir(g)) return "";
+	return id == "nbahangt" ? "L1.3" : id == "wwfmania" ? "1.30" : "1.3";
 }

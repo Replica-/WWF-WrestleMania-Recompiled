@@ -5,13 +5,15 @@
 static constexpr u32 CPU_CLOCK = 50000000;
 static constexpr u32 PIXEL_CLOCK = 8000000;
 
-wunit_machine::wunit_machine(wunit_roms roms, int pic_upper)
+wunit_machine::wunit_machine(wunit_roms roms, int pic_upper, bool wwf)
 	: m_maincpu(machine_config(), "maincpu", nullptr, CPU_CLOCK)
 	, m_video(m_machine, midtunit_video_device::kind::wunit)
 	, m_dcs(m_machine)
 	, m_roms(std::move(roms))
 	, m_pic_upper(pic_upper)
+	, m_wwf(wwf)
 {
+	if (m_wwf) m_ports[2] = 0x7ffd;   // WWF DSW defaults (MAME wwfmania input ports)
 	m_roms.program.resize(0x100000, 0xff);
 	m_roms.gfx.resize(0x2000000, 0);
 	m_ram.assign(0x40000, 0);
@@ -37,6 +39,7 @@ wunit_machine::wunit_machine(wunit_roms roms, int pic_upper)
 	m_maincpu.start();
 
 	m_video.set_gfx_rom_large(true);
+	m_video.set_keep_pal_bit15(m_wwf);
 	m_video.start(m_roms.gfx.data(), m_roms.gfx.size());
 	m_video.dma_irq_cb = [this](int state) { m_maincpu.set_input_line(0, state); };
 
@@ -51,6 +54,7 @@ wunit_machine::~wunit_machine() = default;
 void wunit_machine::reset()
 {
 	m_maincpu.reset();
+	for (int i = 0; i < 16; i++) m_ioshuffle[i] = u8(i % 8);
 	m_dcs.reset_w(0);
 	m_dcs.reset_w(1);
 	pic_generate(m_pic_upper);
@@ -84,7 +88,13 @@ void wunit_machine::capture_frame()
 	{
 		const u16 *src = &scr.m_bitmap.pix(vis.min_y + y, vis.min_x);
 		u32 *dst = &m_frame[size_t(y) * w];
-		for (int x = 0; x < w; x++) dst[x] = m_pens[src[x] & 0x7fff];
+		// WWF: the video mux (VMUX) shows pixels of palette 128 (bit 15) as the background colour.
+		// WWF's boot screen relies on it to hide a "LEVEL 1 SECURITY CHECK" line that only
+		// bootleg boards display (DIAG.ASM POWERCMOS: "won't show up ... only on pirate hardware").
+		if (m_wwf)
+			for (int x = 0; x < w; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+		else
+			for (int x = 0; x < w; x++) dst[x] = m_pens[src[x] & 0x7fff];
 	}
 	m_frames++;
 }
@@ -103,8 +113,23 @@ void wunit_machine::set_inputs(const cabinet_inputs &in)
 		if (q.turbo) v |= 0x40;
 		return v;
 	};
-	m_ports[0] = u16(~(pl(0) | (pl(1) << 8)));
-	m_ports[1] = u16(~(pl(2) | (pl(3) << 8)));
+	if (m_wwf)
+	{
+		// WWF WrestleMania (MAME wwfmania ports): IN0 = joysticks + punch / block / power punch,
+		// IN1 = kick / power kick (P1 bits 0-1, P2 bits 4-5); two players only
+		m_ports[0] = u16(~(pl(0) | (pl(1) << 8)));
+		u16 k = 0;
+		if (in.p[0].b4) k |= 0x01;
+		if (in.p[0].b5) k |= 0x02;
+		if (in.p[1].b4) k |= 0x10;
+		if (in.p[1].b5) k |= 0x20;
+		m_ports[1] = u16(~k);
+	}
+	else
+	{
+		m_ports[0] = u16(~(pl(0) | (pl(1) << 8)));
+		m_ports[1] = u16(~(pl(2) | (pl(3) << 8)));
+	}
 	u16 v = 0;
 	if (in.p[0].coin) v |= 0x0001;
 	if (in.p[1].coin) v |= 0x0002;
@@ -123,7 +148,7 @@ void wunit_machine::set_inputs(const cabinet_inputs &in)
 
 void wunit_machine::set_dips(const dip_settings &d)
 {
-	u16 v = 0x7f7d;
+	u16 v = m_wwf ? 0x7ffd : 0x7f7d;
 	if (d.test_switch) v &= ~0x0001;
 	if (d.powerup_test) v |= 0x0002;
 	v &= ~0x0c00;
@@ -195,6 +220,21 @@ void wunit_machine::pic_write(u8 data)
 	}
 }
 
+// WWF WrestleMania: the board reorders its I/O words depending on the value written to the
+// first one; only WWF's code uses it (MAME midwunit_m.cpp, wwfmania_io_0_w)
+void wunit_machine::wwf_io_shuffle_w(u16 data)
+{
+	for (int i = 0; i < 16; i++) m_ioshuffle[i] = u8(i % 8);
+	switch (data)
+	{
+		case 1: m_ioshuffle[4] = 0; m_ioshuffle[8] = 1; m_ioshuffle[1] = 2; m_ioshuffle[9] = 3; m_ioshuffle[2] = 4; break;
+		case 2: m_ioshuffle[8] = 0; m_ioshuffle[2] = 1; m_ioshuffle[4] = 2; m_ioshuffle[6] = 3; m_ioshuffle[1] = 4; break;
+		case 3: m_ioshuffle[1] = 0; m_ioshuffle[8] = 1; m_ioshuffle[2] = 2; m_ioshuffle[10] = 3; m_ioshuffle[5] = 4; break;
+		case 4: m_ioshuffle[2] = 0; m_ioshuffle[4] = 1; m_ioshuffle[1] = 2; m_ioshuffle[7] = 3; m_ioshuffle[8] = 4; break;
+		default: break;
+	}
+}
+
 // ---------------------------------------------------------------------------
 // memory map (bit addresses)
 // ---------------------------------------------------------------------------
@@ -215,7 +255,7 @@ u16 wunit_machine::read16(offs_t a, u16 mask)
 	if (IN_RANGE(a, 0x01680000, 0x0168001f)) return m_dcs.data_r() & 0xff;
 	if (IN_RANGE(a, 0x01800000, 0x0187ffff))
 	{
-		offs_t o = WOFF(a, 0x01800000) % 16 % 8;
+		offs_t o = m_ioshuffle[WOFF(a, 0x01800000) % 16];
 		if (o < 4) return m_ports[o];
 		if (o == 4) return u16((m_pic_status << 12) | m_dcs.control_r());
 		return 0xffff;
@@ -244,9 +284,11 @@ void wunit_machine::write16(offs_t a, u16 data, u16 mask)
 	if (IN_RANGE(a, 0x01480000, 0x014fffff)) { m_cmos_write_enable = 1; return; }
 	if (IN_RANGE(a, 0x01600000, 0x0160001f)) { if (WOFF(a, 0x01600000) == 0 && (mask & 0xff)) pic_write(u8(data)); return; }
 	if (IN_RANGE(a, 0x01680000, 0x0168001f)) { if (WOFF(a, 0x01680000) == 0 && (mask & 0xff)) m_dcs.data_w(data & 0xff); return; }
+	// WWF: a write to the first I/O word selects the I/O address shuffle (MAME init_wwfmania)
+	if (m_wwf && IN_RANGE(a, 0x01800000, 0x0180000f)) { wwf_io_shuffle_w(data); return; }
 	if (IN_RANGE(a, 0x01800000, 0x0187ffff))
 	{
-		offs_t o = WOFF(a, 0x01800000) % 16 % 8;
+		offs_t o = m_ioshuffle[WOFF(a, 0x01800000) % 16] % 8;
 		u16 nw = u16((m_iodata[o] & ~mask) | (data & mask));
 		if (o == 1)
 		{

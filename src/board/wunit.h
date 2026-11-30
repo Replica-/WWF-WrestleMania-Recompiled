@@ -17,7 +17,8 @@ struct wunit_roms
 class wunit_machine : public arcade_machine, private mem_bus
 {
 public:
-	explicit wunit_machine(wunit_roms roms, int pic_upper = 528);
+	// wwf: WWF WrestleMania (I/O address shuffling, 5-button panel, its own DIP defaults)
+	explicit wunit_machine(wunit_roms roms, int pic_upper = 528, bool wwf = false);
 	~wunit_machine() override;
 
 	void reset() override;
@@ -59,6 +60,8 @@ private:
 	u8 pic_read() { m_pic_status = 1; return m_pic_buff; }
 	void pic_write(u8 data);
 	void pic_reset_w(int state) { if (state) { m_pic_idx = 0; m_pic_status = 0; m_pic_buff = 0; } }
+	// WWF WrestleMania I/O shuffling (MAME midwunit_state::wwfmania_io_0_w)
+	void wwf_io_shuffle_w(u16 data);
 
 	running_machine m_machine;
 	tms34010_cpu m_maincpu;
@@ -78,6 +81,9 @@ private:
 	u8 m_pic_data[16] = {};
 	u8 m_pic_buff = 0, m_pic_idx = 0, m_pic_status = 0;
 	int m_pic_upper;
+
+	bool m_wwf = false;
+	u8 m_ioshuffle[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7 };
 
 	std::vector<u32> m_frame;
 	int m_vis_w = 400, m_vis_h = 254;

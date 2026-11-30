@@ -32,27 +32,28 @@
 // ---------------------------------------------------------------------------
 // configuration (nbajam_recomp.ini next to the executable)
 // ---------------------------------------------------------------------------
-static const char *kActKeys[ACT_COUNT] = { "up", "down", "left", "right", "shoot", "pass", "turbo", "start", "coin" };
+static const char *kActKeys[ACT_COUNT] = { "up", "down", "left", "right", "shoot", "pass", "turbo", "b4", "b5", "start", "coin" };
 
 void config::reset_keys()
 {
 	static const SDL_Scancode def[4][ACT_COUNT] = {
-		// up down left right / shoot pass turbo / start coin
-		{ SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_1, SDL_SCANCODE_5 },
-		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_V, SDL_SCANCODE_2, SDL_SCANCODE_6 },
-		{ SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6, SDL_SCANCODE_KP_0, SDL_SCANCODE_KP_PERIOD, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_3, SDL_SCANCODE_7 },
-		{ SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_H, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_U, SDL_SCANCODE_4, SDL_SCANCODE_8 },
+		// up down left right / shoot pass turbo / b4 b5 / start coin
+		{ SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_1, SDL_SCANCODE_5 },
+		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_V, SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_2, SDL_SCANCODE_6 },
+		{ SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6, SDL_SCANCODE_KP_0, SDL_SCANCODE_KP_PERIOD, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_KP_PLUS, SDL_SCANCODE_KP_MINUS, SDL_SCANCODE_3, SDL_SCANCODE_7 },
+		{ SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_H, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_4, SDL_SCANCODE_8 },
 	};
 	std::memcpy(keys, def, sizeof(keys));
 }
 
 void config::reset_pad()
 {
-	// A shoot, B pass, X / RB / RT turbo
+	// A shoot, B pass, X / RT turbo; Y and RB are WWF's kick and power kick
 	static const int def[ACT_COUNT][2] = {
 		{ SDL_CONTROLLER_BUTTON_DPAD_UP, PAD_NONE }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, PAD_NONE },
 		{ SDL_CONTROLLER_BUTTON_DPAD_LEFT, PAD_NONE }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, PAD_NONE },
 		{ SDL_CONTROLLER_BUTTON_A, PAD_NONE }, { SDL_CONTROLLER_BUTTON_B, PAD_NONE }, { SDL_CONTROLLER_BUTTON_X, PAD_RT },
+		{ SDL_CONTROLLER_BUTTON_Y, PAD_NONE }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, PAD_NONE },
 		{ SDL_CONTROLLER_BUTTON_START, PAD_NONE }, { SDL_CONTROLLER_BUTTON_BACK, PAD_NONE },
 	};
 	std::memcpy(pad, def, sizeof(pad));
@@ -60,9 +61,13 @@ void config::reset_pad()
 
 const char *action_name(int a)
 {
-	static const char *es[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Tiro / tapon", "Pase / robo", "Turbo", "Start", "Moneda" };
-	static const char *en[ACT_COUNT] = { "Up", "Down", "Left", "Right", "Shoot / block", "Pass / steal", "Turbo", "Start", "Coin" };
+	static const char *es[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Tiro / tapon", "Pase / robo", "Turbo", "Boton 4 (WWF: patada)", "Boton 5 (WWF: patada fuerte)", "Start", "Moneda" };
+	static const char *en[ACT_COUNT] = { "Up", "Down", "Left", "Right", "Shoot / block", "Pass / steal", "Turbo", "Button 4 (WWF: kick)", "Button 5 (WWF: power kick)", "Start", "Coin" };
+	// WWF WrestleMania: punch, block, power punch, kick, power kick
+	static const char *wes[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Punetazo", "Bloqueo", "Punetazo fuerte", "Patada", "Patada fuerte", "Start", "Moneda" };
+	static const char *wen[ACT_COUNT] = { "Up", "Down", "Left", "Right", "Punch", "Block", "Power punch", "Kick", "Power kick", "Start", "Coin" };
 	a = std::clamp(a, 0, ACT_COUNT - 1);
+	if (g_wwf_buttons) return g_lang_en ? wen[a] : wes[a];
 	return g_lang_en ? en[a] : es[a];
 }
 
@@ -604,6 +609,7 @@ cabinet_inputs app::gather_inputs()
 		auto &q = in.p[p];
 		q.up = v[ACT_UP]; q.down = v[ACT_DOWN]; q.left = v[ACT_LEFT]; q.right = v[ACT_RIGHT];
 		q.shoot = v[ACT_SHOOT]; q.pass = v[ACT_PASS]; q.turbo = v[ACT_TURBO];
+		q.b4 = v[ACT_B4]; q.b5 = v[ACT_B5];
 		q.start = v[ACT_START]; q.coin = v[ACT_COIN];
 	}
 	in.test = m_test;
@@ -620,6 +626,7 @@ bool app::start_game(int index, bool net_client)
 	std::string err;
 	SDL_SetWindowTitle(m_win, (std::string(tr("NBA JAM Recomp - cargando ", "NBA JAM Recomp - loading ")) + g.title + "...").c_str());
 	m_mach = m_cat->create(g, err);
+	g_wwf_buttons = std::string(g.id) == "wwfmania";
 	if (!m_mach)
 	{
 		message("Error: " + err, 5000);

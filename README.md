@@ -16,6 +16,7 @@ If you want to support me, go to https://buymeacoffee.com/pocket_lucho
 | NBA JAM T.E. Special Edition, rev 5.02 (Asure, 2025) | T-Unit | **built from source: program byte-identical** |
 | NBA Hangtime, L1.3 / L1.1 | Wolf Unit | runs from the ROMs |
 | NBA Maximum Hangtime, 1.3 | Wolf Unit | **built from source: program byte-identical** (1.03 from MAME also runs) |
+| WWF WrestleMania, rev 1.30 / 1.20 | Wolf Unit | runs from the MAME romset `wwfmania.zip`; rev 1.30 also **built from source: all 18 program and image ROMs byte-identical** ([Replica-/wwf-wrestlemania](https://github.com/Replica-/wwf-wrestlemania), `tools/build.sh`) |
 
 ## Download
 

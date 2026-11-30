@@ -17,6 +17,9 @@ public:
 
 	void start(const u8 *gfxrom, size_t gfxrom_size);
 	void set_gfx_rom_large(bool large) { m_gfx_rom_large = large; }
+	// keep palette bit 15 (palettes 128-255) through DMA and scanout, for boards whose video
+	// mux treats it as "show the background colour" (WWF WrestleMania); off = MAME behaviour
+	void set_keep_pal_bit15(bool keep) { m_keep_bit15 = keep; }
 	std::function<void(int)> dma_irq_cb;
 
 	void to_shiftreg(offs_t address, u16 *shiftreg);
@@ -69,6 +72,7 @@ private:
 
 	u16 m_midtunit_control = 0;
 	bool m_gfx_rom_large = false;
+	bool m_keep_bit15 = false;
 	u32 m_gfxbank_offset[2] = { 0, 0x400000 };
 	std::unique_ptr<u16[]> m_local_videoram;
 	u8 m_videobank_select = 0;

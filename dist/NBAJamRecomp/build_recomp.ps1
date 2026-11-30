@@ -2,7 +2,7 @@
 # Recompila a C++ el programa TMS34010 de cada juego desde TUS ROMs (roms\) y lo compila en
 # recomp\<juego>.dll. La primera vez descarga Zig (~75 MB, en tools\zig): un compilador de
 # C++ autocontenido, sin instalar nada. / Downloads Zig once; nothing is installed.
-param([string[]]$Games = @('nbajam', 'nbajamte', 'nbajamse', 'nbahangt', 'nbamht'))
+param([string[]]$Games = @('nbajam', 'nbajamte', 'nbajamse', 'nbahangt', 'nbamht', 'wwfmania'))
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 function Say($es, $en) { Write-Host ""; Write-Host "== $es" -ForegroundColor Yellow; Write-Host "   $en" }

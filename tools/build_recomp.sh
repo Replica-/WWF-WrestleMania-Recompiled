@@ -2,7 +2,7 @@
 # build_recomp.sh - developer version of the release's build_recomp.sh / RECOMPILAR_RECOMPILE.bat:
 # statically recompiles the games' TMS34010 programs from your own ROMs, from a checkout.
 #
-#   tools/build_recomp.sh <NBAJamRecomp folder> [--windows] [nbajam nbajamte nbajamse nbahangt nbamht]
+#   tools/build_recomp.sh <NBAJamRecomp folder> [--windows] [nbajam nbajamte nbajamse nbahangt nbamht wwfmania]
 #
 # Builds tools/recomp/nbarecomp, generates C++ from <folder>/roms (plus recomp/<game>.miss,
 # the addresses the program logged) and compiles recomp/<game>.so, or with --windows
@@ -16,7 +16,7 @@ APP=$(realpath "${1:?usage: tools/build_recomp.sh <NBAJamRecomp folder> [--windo
 shift
 WIN=0; GAMES=()
 for a in "$@"; do case "$a" in --windows) WIN=1 ;; *) GAMES+=("$a") ;; esac; done
-[ ${#GAMES[@]} -eq 0 ] && GAMES=(nbajam nbajamte nbajamse nbahangt nbamht)
+[ ${#GAMES[@]} -eq 0 ] && GAMES=(nbajam nbajamte nbajamse nbahangt nbamht wwfmania)
 JOBS=$(nproc 2>/dev/null || echo 4)
 cd "$ROOT"
 echo "== building the recompiler"

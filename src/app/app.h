@@ -15,7 +15,10 @@
 #include <vector>
 
 // arcade panel actions
-enum { ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_SHOOT, ACT_PASS, ACT_TURBO, ACT_START, ACT_COIN, ACT_COUNT };
+// (shoot / pass / turbo are buttons 1-3; B4 / B5 are WWF WrestleMania's kick and power kick)
+enum { ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_SHOOT, ACT_PASS, ACT_TURBO, ACT_B4, ACT_B5, ACT_START, ACT_COIN, ACT_COUNT };
+// which game's button names the controls page shows (set when a game starts)
+inline bool g_wwf_buttons = false;
 // pad inputs: SDL_GameControllerButton values, plus the triggers
 enum { PAD_NONE = -1, PAD_LT = 100, PAD_RT = 101 };
 // pad shortcuts

@@ -362,7 +362,7 @@ void midtunit_video_device::dma_w(offs_t offset, u16 data, u16 mem_mask)
 	m_dma_state.ypos = m_dma_register[DMA_YSTART] & YPOSMASK;
 	m_dma_state.width = m_dma_register[DMA_WIDTH] & 0x3ff;
 	m_dma_state.height = m_dma_register[DMA_HEIGHT] & 0x3ff;
-	m_dma_state.palette = m_dma_register[DMA_PALETTE] & 0x7f00;
+	m_dma_state.palette = m_dma_register[DMA_PALETTE] & (m_keep_bit15 ? 0xff00 : 0x7f00);
 	m_dma_state.color = m_dma_register[DMA_COLOR] & 0xff;
 	m_dma_state.yflip = (command & 0x20) >> 5;
 	m_dma_state.preskip = (command >> 8) & 3;
@@ -430,6 +430,7 @@ void midtunit_video_device::scanline_update(screen_device &screen, bitmap_ind16 
 	u16 const *const src = &m_local_videoram[(params->rowaddr << 9) & 0x3fe00];
 	u16 *const dest = &bitmap.pix(scanline);
 	int coladdr = params->coladdr << 1;
+	u16 const pmask = m_keep_bit15 ? 0xffff : 0x7fff;
 	for (int x = params->heblnk; x < params->hsblnk; x++)
-		dest[x] = src[coladdr++ & 0x1ff] & 0x7fff;
+		dest[x] = src[coladdr++ & 0x1ff] & pmask;
 }

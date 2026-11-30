@@ -7,7 +7,8 @@
 // Player/cabinet inputs, active-high booleans from the frontend
 struct cabinet_inputs
 {
-	struct player { bool up, down, left, right, shoot, pass, turbo, start, coin; } p[4] = {};
+	// shoot / pass / turbo are buttons 1-3; b4 / b5 are only used by WWF WrestleMania (kick, power kick)
+	struct player { bool up, down, left, right, shoot, pass, turbo, b4, b5, start, coin; } p[4] = {};
 	bool service = false;     // service credit
 	bool test = false;        // test switch (dip)
 	bool volume_up = false, volume_down = false;
