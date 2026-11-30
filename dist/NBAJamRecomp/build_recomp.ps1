@@ -52,7 +52,8 @@ foreach ($g in $Games) {
   if (@($jobs | Where-Object { $_.ExitCode -ne 0 }).Count -gt 0) { Fail "${g}: error de compilacion." "${g}: compilation error." }
   $l = Start-Process -FilePath $zig -ArgumentList (Q ($flags + @('-shared', '-o', "recomp\$g.dll") + ($files | ForEach-Object { "tools\gen\$_.o" }))) -NoNewWindow -Wait -PassThru
   if ($l.ExitCode -ne 0) { Fail "${g}: error al enlazar." "${g}: link error." }
-  Remove-Item -Force "recomp\$g.lib", "recomp\$g.pdb" -ErrorAction SilentlyContinue
+  # import libraries / debug info the linker leaves next to the DLL (Zig names the .lib after an object file)
+  Remove-Item -Force "recomp\$g.pdb", "recomp\*.lib" -ErrorAction SilentlyContinue
   Write-Host "   -> recomp\$g.dll"; $built++
 }
 Remove-Item -Recurse -Force tools\gen -ErrorAction SilentlyContinue   # generated C++ comes from the game: not kept

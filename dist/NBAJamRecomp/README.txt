@@ -34,6 +34,8 @@ nothing to unpack.
   NBA Maximum Hangtime           ver 1.3: ZIP of the historicalsource/nba-hangtime
                                  repo + nbahangt.zip (graphics and DCS sound);
                                  or ver 1.03: MAME romset nbamht.zip
+  WWF WrestleMania               MAME romset wwfmania.zip (rev 1.30, or the
+                                 1.20 program ROMs of wwfmaniab)
 
 Repository ZIPs are downloaded on GitHub with "Code -> Download ZIP":
   https://github.com/historicalsource/nba-jam-tournament-edition
@@ -50,6 +52,23 @@ comes from. To build them yourself, see "BUILDING FROM SOURCE".
 
 NBA JAM (1993) is the only game of the saga whose source code was never
 published: it cannot be built into data/ and always needs nbajam.zip.
+
+WWF WrestleMania rev 1.30 can also be built from its source code
+(https://github.com/Replica-/wwf-wrestlemania, tools/build.sh): the 18
+program and image ROMs it writes to build/roms/ are byte-identical to
+wwfmania.zip, so copying them into roms\ works too. The music and speech
+ROMs (wwf_music-spch_l1.u2-u5) are not in the source and always come from
+your romset.
+
+WWF controls: punch, block, power punch (buttons 1-3), kick and power kick
+(buttons 4-5). Two players.
+  P1: move W A S D; Ins punch, Home block, PgUp power punch,
+      Del kick, PgDn power kick; 1 start, End coin
+  P2: move with the arrows; Z X C punch / block / power punch, B N kick /
+      power kick; 2 start, 6 coin
+  Pad: A B X punch / block / power punch, Y RB kick / power kick
+  (Keys set in an older nbajam_recomp.ini stay as they were: change them in
+  the menu, Controls.)
 
 
 STATIC RECOMPILATION (optional, recommended)
@@ -71,7 +90,8 @@ STATIC RECOMPILATION (optional, recommended)
   even if it is recompiled (T.E., SE and Maximum Hangtime 1.3 can use the
   data/ folder built with tools/build_data.sh instead).
   Steam: the launch option  --game nbajamte  (or nbajam, nbajamse, nbahangt,
-  nbamht) opens that game directly.
+  nbamht, wwfmania) opens that game directly.
+  Only one game:  RECOMPILAR_RECOMPILE.bat wwfmania  (or ./build_recomp.sh wwfmania).
 
 
 BUILDING FROM SOURCE (optional)

@@ -34,6 +34,8 @@ extrae al arrancar cada juego; no hace falta descomprimir nada.
   NBA Maximum Hangtime           ver 1.3: ZIP del repo historicalsource/nba-hangtime
                                  + nbahangt.zip (graficos y sonido DCS);
                                  o ver 1.03: romset MAME nbamht.zip
+  WWF WrestleMania               romset MAME wwfmania.zip (rev 1.30, o el
+                                 programa 1.20 de wwfmaniab)
 
 Los ZIP de los repositorios se descargan en GitHub con "Code -> Download ZIP":
   https://github.com/historicalsource/nba-jam-tournament-edition
@@ -50,6 +52,23 @@ datos. Si quieres compilarlas tu mismo, mira "COMPILAR DESDE LA FUENTE".
 
 NBA JAM (1993) es el unico juego de la saga cuyo codigo fuente no se ha
 publicado: no se puede crear en data/ y siempre necesita nbajam.zip.
+
+WWF WrestleMania rev 1.30 tambien se puede compilar desde su codigo fuente
+(https://github.com/Replica-/wwf-wrestlemania, tools/build.sh): las 18 ROMs
+de programa e imagen que deja en build/roms/ son identicas byte a byte a las
+de wwfmania.zip, asi que tambien vale copiarlas a roms\. Las ROMs de musica y
+voces (wwf_music-spch_l1.u2-u5) no estan en la fuente y siempre salen de tu
+romset.
+
+Controles de WWF: punetazo, bloqueo, punetazo fuerte (botones 1-3), patada y
+patada fuerte (botones 4-5). Dos jugadores.
+  J1: mover W A S D; Insert punetazo, Inicio bloqueo, RePag punetazo fuerte,
+      Supr patada, AvPag patada fuerte; 1 start, Fin moneda
+  J2: mover con las flechas; Z X C punetazo / bloqueo / punetazo fuerte,
+      B N patada / patada fuerte; 2 start, 6 moneda
+  Mando: A B X punetazo / bloqueo / punetazo fuerte, Y RB patada / patada fuerte
+  (Las teclas guardadas en un nbajam_recomp.ini anterior se mantienen: se
+  cambian en el menu, Controles.)
 
 
 RECOMPILACION ESTATICA (opcional, recomendada)
@@ -70,7 +89,8 @@ RECOMPILACION ESTATICA (opcional, recomendada)
   gris aunque este recompilado (T.E., SE y Maximum Hangtime 1.3 pueden usar
   en su lugar la carpeta data/ creada con tools/build_data.sh).
   Steam: la opcion de lanzamiento  --game nbajamte  (o nbajam, nbajamse,
-  nbahangt, nbamht) abre ese juego directamente.
+  nbahangt, nbamht, wwfmania) abre ese juego directamente.
+  Solo un juego:  RECOMPILAR_RECOMPILE.bat wwfmania  (o ./build_recomp.sh wwfmania).
 
 
 COMPILAR DESDE LA FUENTE (opcional)
