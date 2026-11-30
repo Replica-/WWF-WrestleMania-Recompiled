@@ -41,6 +41,9 @@ public:
 	virtual int height() const = 0;
 	virtual const u32 *frame() const = 0;               // XRGB8888, width*height
 	virtual double refresh_hz() const = 0;
+	// shape of the picture on the original monitor ("4:3 original" aspect setting);
+	// wider for widescreen modes that show more of the game's video RAM
+	virtual float display_aspect() const { return 4.0f / 3.0f; }
 	virtual void set_inputs(const cabinet_inputs &in) = 0;
 	virtual void set_dips(const dip_settings &d) = 0;
 	virtual int audio_rate() const { return 48000; }

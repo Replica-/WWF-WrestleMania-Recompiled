@@ -5,7 +5,7 @@
 # Zig una sola vez (~45 MB, en tools/zig, sin root ni cambios en el sistema).
 # Statically recompiles each game's TMS34010 program from YOUR ROMs into recomp/<game>.so.
 # Uses the system C++ compiler, or downloads Zig once (SteamOS). Nothing is distributed.
-#   ./build_recomp.sh [nbajam nbajamte nbajamse nbahangt nbamht wwfmania]
+#   ./build_recomp.sh [nbajam nbajamte nbajamse nbahangt nbamht wwfmania wwfmaniaw]
 set -e
 cd "$(dirname "$(readlink -f "$0")")"
 say() { printf '\n\033[33m== %s\033[0m\n   %s\n' "$1" "$2"; }
@@ -36,7 +36,7 @@ else
 fi
 say "Compilador: $CXX" "Compiler: $CXX"
 
-GAMES=("$@"); [ ${#GAMES[@]} -eq 0 ] && GAMES=(nbajam nbajamte nbajamse nbahangt nbamht wwfmania)
+GAMES=("$@"); [ ${#GAMES[@]} -eq 0 ] && GAMES=(nbajam nbajamte nbajamse nbahangt nbamht wwfmania wwfmaniaw)
 JOBS=$(nproc 2>/dev/null || echo 4)
 FLAGS="-std=c++17 -O2 -fPIC -fvisibility=hidden -fno-strict-aliasing -w -I$PWD/$SDK"
 mkdir -p recomp

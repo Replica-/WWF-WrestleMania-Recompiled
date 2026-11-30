@@ -629,7 +629,7 @@ bool app::start_game(int index, bool net_client)
 	std::string err;
 	SDL_SetWindowTitle(m_win, (std::string(tr("NBA JAM Recomp - cargando ", "NBA JAM Recomp - loading ")) + g.title + "...").c_str());
 	m_mach = m_cat->create(g, err);
-	g_wwf_buttons = std::string(g.id) == "wwfmania";
+	g_wwf_buttons = std::string(g.id).rfind("wwfmania", 0) == 0;   // wwfmania, wwfmaniaw
 	if (!m_mach)
 	{
 		message("Error: " + err, 5000);

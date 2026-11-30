@@ -168,7 +168,7 @@ int main(int argc, char **argv)
 {
 	if (argc < 4)
 	{
-		std::fprintf(stderr, "usage: nbarecomp <folder with roms/> <game: nbajam nbajamte nbajamse nbahangt nbamht wwfmania> <output dir> [entry point files...]\n");
+		std::fprintf(stderr, "usage: nbarecomp <folder with roms/> <game: nbajam nbajamte nbajamse nbahangt nbamht wwfmania wwfmaniaw> <output dir> [entry point files...]\n");
 		return 2;
 	}
 	std::string base = argv[1], id = argv[2], out = argv[3];

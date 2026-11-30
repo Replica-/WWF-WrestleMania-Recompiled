@@ -60,6 +60,12 @@ de wwfmania.zip, asi que tambien vale copiarlas a roms\. Las ROMs de musica y
 voces (wwf_music-spch_l1.u2-u5) no estan en la fuente y siempre salen de tu
 romset.
 
+WWF WrestleMania Widescreen (segunda entrada del lanzador, --game wwfmaniaw):
+los combates llenan una pantalla panoramica (casi 16:9); los menus y las demas
+pantallas siguen en 4:3. Usa el mismo wwfmania.zip, rev 1.30. Al cargar, el
+programa cambia 18 bytes de tus ROMs en memoria (la version WIDESCREEN=1 de la
+fuente); tus ficheros no se modifican.
+
 Controles de WWF: punetazo, bloqueo, punetazo fuerte (botones 1-3), patada y
 patada fuerte (botones 4-5). Dos jugadores.
   J1: mover W A S D; Insert punetazo, Inicio bloqueo, RePag punetazo fuerte,

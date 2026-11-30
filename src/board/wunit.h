@@ -18,7 +18,9 @@ class wunit_machine : public arcade_machine, private mem_bus
 {
 public:
 	// wwf: WWF WrestleMania (I/O address shuffling, 5-button panel, its own DIP defaults)
-	explicit wunit_machine(wunit_roms roms, int pic_upper = 528, bool wwf = false);
+	// wide: WWF widescreen (program patched to draw its whole 512 pixel page): the frame is
+	// 512 wide; the full width is shown while a match is on, the middle 400 otherwise
+	explicit wunit_machine(wunit_roms roms, int pic_upper = 528, bool wwf = false, bool wide = false);
 	~wunit_machine() override;
 
 	void reset() override;
@@ -27,6 +29,7 @@ public:
 	int height() const override { return m_vis_h; }
 	const u32 *frame() const override { return m_frame.data(); }
 	double refresh_hz() const override;
+	float display_aspect() const override { return m_wide ? (4.0f / 3.0f) * 512.0f / 400.0f : 4.0f / 3.0f; }
 	void set_inputs(const cabinet_inputs &in) override;
 	void set_dips(const dip_settings &d) override;
 	void take_audio(std::vector<float> &out) override;
@@ -83,6 +86,9 @@ private:
 	int m_pic_upper;
 
 	bool m_wwf = false;
+	bool m_wide = false;
+	bool wide_full_now();         // WWF widescreen: is a match on (show all 512 columns)?
+	int m_ingame_frames = 0;
 	u8 m_ioshuffle[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7 };
 
 	std::vector<u32> m_frame;

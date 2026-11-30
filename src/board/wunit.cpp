@@ -5,13 +5,14 @@
 static constexpr u32 CPU_CLOCK = 50000000;
 static constexpr u32 PIXEL_CLOCK = 8000000;
 
-wunit_machine::wunit_machine(wunit_roms roms, int pic_upper, bool wwf)
+wunit_machine::wunit_machine(wunit_roms roms, int pic_upper, bool wwf, bool wide)
 	: m_maincpu(machine_config(), "maincpu", nullptr, CPU_CLOCK)
 	, m_video(m_machine, midtunit_video_device::kind::wunit)
 	, m_dcs(m_machine)
 	, m_roms(std::move(roms))
 	, m_pic_upper(pic_upper)
 	, m_wwf(wwf)
+	, m_wide(wwf && wide)
 {
 	if (m_wwf) m_ports[2] = 0x7ffd;   // WWF DSW defaults (MAME wwfmania input ports)
 	m_roms.program.resize(0x100000, 0xff);
@@ -40,6 +41,7 @@ wunit_machine::wunit_machine(wunit_roms roms, int pic_upper, bool wwf)
 
 	m_video.set_gfx_rom_large(true);
 	m_video.set_keep_pal_bit15(m_wwf);
+	if (m_wide) m_video.set_wide_capture(56);   // WWF DISPLAY.EQU SCRNXP: 56 pixels of page padding
 	m_video.start(m_roms.gfx.data(), m_roms.gfx.size());
 	m_video.dma_irq_cb = [this](int state) { m_maincpu.set_input_line(0, state); };
 
@@ -79,6 +81,24 @@ void wunit_machine::capture_frame()
 	screen_device &scr = m_machine.screen();
 	const rectangle &vis = scr.visible_area();
 	int w = vis.width(), h = vis.height();
+	if (m_wide)
+	{
+		// WWF widescreen: 512 columns from the video RAM rows; outside a match only the
+		// middle 400 (the original picture), the sides black
+		w = 512;
+		if (w != m_vis_w || h != m_vis_h) { m_vis_w = w; m_vis_h = h; m_frame.assign(size_t(w) * h, 0); }
+		bool full = wide_full_now();
+		int x0 = full ? 0 : 56, x1 = full ? 512 : 456;
+		for (int y = 0; y < h; y++)
+		{
+			const u16 *src = m_video.wide_line(vis.min_y + y);
+			u32 *dst = &m_frame[size_t(y) * w];
+			for (int x = 0; x < 512; x++)
+				dst[x] = (x < x0 || x >= x1 || (src[x] & 0x8000)) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+		}
+		m_frames++;
+		return;
+	}
 	if (w != m_vis_w || h != m_vis_h)
 	{
 		m_vis_w = w; m_vis_h = h;
@@ -218,6 +238,20 @@ void wunit_machine::pic_write(u8 data)
 		else
 			m_pic_buff = m_pic_data[m_pic_idx++ % sizeof(m_pic_data)];
 	}
+}
+
+// WWF widescreen: the whole page is shown during the fight itself: GAMSTATE (WRESTLE.ASM BSSX,
+// 0x010F27E0 in rev 1.30) == INGAME (4, "actual battle" - GAME.EQU). The get-ready states
+// (INPREGAME 3, INPREGAME2 9) also run menus (title question, ladder screen): kept 4:3.
+// INGAME is set while the "VS" doors are still closed; they take ~13 frames to open, so the
+// view widens once INGAME has held for WIDE_DELAY frames (the doors open in the 4:3 view, as
+// on the cabinet). Display only: the game never sees it. Called once per frame.
+bool wunit_machine::wide_full_now()
+{
+	static constexpr int WIDE_DELAY = 24;   // doors fully out of the 512 wide page after ~16
+	if (m_ram[(0x010F27E0 - 0x01000000) >> 4] == 4) { if (m_ingame_frames < WIDE_DELAY) m_ingame_frames++; }
+	else m_ingame_frames = 0;
+	return m_ingame_frames >= WIDE_DELAY;
 }
 
 // WWF WrestleMania: the board reorders its I/O words depending on the value written to the

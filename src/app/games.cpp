@@ -17,6 +17,7 @@ const std::vector<game_info> &game_list()
 		{ "nbahangt", "NBA Hangtime",                 "1996 - ver L1.3 o L1.1 (romset MAME)",         "1996 - ver L1.3 or L1.1 (MAME romset)",        "Wolf Unit", false },
 		{ "nbamht",   "NBA Maximum Hangtime",         "1996 - ver 1.3 (fuente = ROM) o 1.03",         "1996 - ver 1.3 (source = ROM) or 1.03",        "Wolf Unit", true },
 		{ "wwfmania", "WWF WrestleMania",             "1995 - rev 1.30 (fuente = ROM) o 1.20",        "1995 - rev 1.30 (source = ROM) or 1.20",       "Wolf Unit", true },
+		{ "wwfmaniaw", "WWF WrestleMania Widescreen",  "1995 - rev 1.30, combates en pantalla ancha", "1995 - rev 1.30, widescreen matches",          "Wolf Unit", true },
 	};
 	return list;
 }
@@ -158,12 +159,56 @@ static bool wwf_gfx_ok(rom_pool &p)
 	return true;
 }
 
-static bool is_wolf(const std::string &id) { return id == "nbahangt" || id == "nbamht" || id == "wwfmania"; }
+static bool is_wwf(const std::string &id) { return id == "wwfmania" || id == "wwfmaniaw"; }
+static bool is_wolf(const std::string &id) { return id == "nbahangt" || id == "nbamht" || is_wwf(id); }
 static const prog_version *wolf_version(rom_pool &p, const std::string &id)
 {
 	if (id == "nbahangt") return find_version(p, ht_versions);
 	if (id == "wwfmania") return find_version(p, wwf_versions);
+	if (id == "wwfmaniaw") return have(p, wwf_versions[0].u54) && have(p, wwf_versions[0].u63) ? &wwf_versions[0] : nullptr;
 	return find_version(p, mht_versions);
+}
+
+// WWF WrestleMania widescreen: rev 1.30 rebuilt from source with WIDESCREEN=1
+// (github.com/Replica-/wwf-wrestlemania): the screen window SCRNST/SCRNEND (DISPLAY.EQU)
+// becomes [0,-56]-[254,456], the whole 512 pixel page, instead of [0,-32]-[254,432], and
+// the getup meters (WRESTLE2.ASM ONSCR_X / OFFSCR_X) park and slide in 56 pixels further out.
+// These are all the bytes that build changes; the graphics are unchanged.
+// { offset in the interleaved program (u54 = even, u63 = odd bytes), rev 1.30, widescreen }
+static const struct { u32 off; u8 from, to; } wwf_wide_patch[] = {
+	{ 0x00640, 0xe0, 0xc8 },   // FF803200 DISPLAY.ASM:1444  clear_objs: SCRNST
+	{ 0x0064c, 0xb0, 0xc8 },   // FF803260 DISPLAY.ASM:1446  clear_objs: SCRNEND
+	{ 0x0daa8, 0xdd, 0x15 },   // FF86D540 WRESTLE2.ASM      getup meter: OFFSCR_X 221 -> 277
+	{ 0x0daa9, 0x00, 0x01 },
+	{ 0x0db10, 0xdd, 0x15 },   // FF86D880 WRESTLE2.ASM      slide_offscr: OFFSCR_X
+	{ 0x0db11, 0x00, 0x01 },
+	{ 0x0db7a, 0xad, 0xe5 },   // FF86DBD0 WRESTLE2.ASM      ONSCR_X 173 -> 229
+	{ 0x1e29e, 0xb0, 0xc8 },   // FF8F14F0 ATTRACT.ASM       SCRNEND
+	{ 0x1ec7a, 0xb0, 0xc8 },   // FF8F63D0 ATTRACT.ASM
+	{ 0x1f94a, 0xb0, 0xc8 },   // FF8FCA50 ATTRACT.ASM
+	{ 0x1fb16, 0xb0, 0xc8 },   // FF8FD8B0 ATTRACT.ASM
+	{ 0x20d58, 0xb0, 0xc8 },   // FF906AC0 ATTRACT.ASM
+	{ 0x20dd6, 0xb0, 0xc8 },   // FF906EB0 ATTRACT.ASM
+	{ 0x21a82, 0xb0, 0xc8 },   // FF90D410 ATTRACT.ASM
+	{ 0x24a0a, 0xb0, 0xc8 },   // FF925050 AUDIT.ASM
+	{ 0x388b2, 0xb0, 0xc8 },   // FF9C4590 SCREEN.ASM
+	{ 0x388d2, 0xb0, 0xc8 },   // FF9C4690 SCREEN.ASM
+	{ 0x3ad38, 0xb0, 0xc8 },   // FF9D69C0 PROGRESS.ASM
+};
+// True if program is now the widescreen program (patched from rev 1.30, or already built
+// with WIDESCREEN=1); false for any other program, which is left alone.
+static bool wwf_make_wide(std::vector<u8> &program)
+{
+	bool orig = true, wide = true;
+	for (auto &x : wwf_wide_patch)
+	{
+		if (x.off >= program.size()) return false;
+		orig = orig && program[x.off] == x.from;
+		wide = wide && program[x.off] == x.to;
+	}
+	if (!orig && !wide) return false;
+	for (auto &x : wwf_wide_patch) program[x.off] = x.to;
+	return true;
 }
 
 bool game_catalog::available(const game_info &g, std::string &why)
@@ -216,10 +261,16 @@ bool game_catalog::from_roms(const game_info &g, std::string &why)
 			why = tr("Faltan graficos/sonido: copia nbahangt.zip (MAME) en roms/", "Graphics/sound missing: copy nbahangt.zip (MAME) to roms/");
 		return false;
 	}
-	if (id == "wwfmania")
+	if (is_wwf(id))
 	{
-		const prog_version *v = find_version(p, wwf_versions);
+		const prog_version *v = wolf_version(p, id);
 		if (v && wwf_gfx_ok(p) && have_all(p, wwf_dcs, 4)) return true;
+		if (id == "wwfmaniaw" && find_version(p, wwf_versions))
+		{
+			why = tr("El modo panoramico necesita el programa rev 1.30 (wwf_game_rom_l1.30.u54 / u63 de wwfmania.zip)",
+			         "Widescreen needs the rev 1.30 program (wwf_game_rom_l1.30.u54 / u63 of wwfmania.zip)");
+			return false;
+		}
 		why = tr("Copia el romset MAME wwfmania.zip en roms/ (o compila el juego desde el codigo fuente en data/wwfmania/; "
 		         "la musica y las voces siempre salen de wwf_music-spch_l1.u2-u5)",
 		         "Copy the MAME romset wwfmania.zip to roms/ (or build the game from its source code into data/wwfmania/; "
@@ -303,7 +354,7 @@ static bool load_wolf_gfx_tbl(rom_pool &p, const T (&tbl)[N], std::vector<u8> &g
 }
 static bool load_wolf_gfx(rom_pool &p, const std::string &id, std::vector<u8> &gfx, std::string &err)
 {
-	return id == "wwfmania" ? load_wolf_gfx_tbl(p, wwf_gfx, gfx, err) : load_wolf_gfx_tbl(p, ht_gfx, gfx, err);
+	return is_wwf(id) ? load_wolf_gfx_tbl(p, wwf_gfx, gfx, err) : load_wolf_gfx_tbl(p, ht_gfx, gfx, err);
 }
 
 std::unique_ptr<arcade_machine> game_catalog::create(const game_info &g, std::string &err)
@@ -311,7 +362,7 @@ std::unique_ptr<arcade_machine> game_catalog::create(const game_info &g, std::st
 	std::string id = g.id;
 	rom_pool &p = pool();
 	bool wolf = is_wolf(id);
-	bool wwf = id == "wwfmania";
+	bool wwf = is_wwf(id), wide = id == "wwfmaniaw";
 	std::string why;
 	if (!from_roms(g, why))
 	{
@@ -329,8 +380,9 @@ std::unique_ptr<arcade_machine> game_catalog::create(const game_info &g, std::st
 			wunit_roms r;
 			r.program = std::move(prog);
 			r.gfx = std::move(gfx);
+			if (wide && !wwf_make_wide(r.program)) { err = tr("data/: no es el programa WWF rev 1.30", "data/: not the WWF rev 1.30 program"); return nullptr; }
 			load_dcs_words(p, r.dcs, wwf ? wwf_dcs : ht_dcs);     // music/speech ROMs are not part of the source release
-			return std::make_unique<wunit_machine>(std::move(r), 528, wwf);
+			return std::make_unique<wunit_machine>(std::move(r), 528, wwf, wide);
 		}
 		tunit_roms r;
 		r.program = std::move(prog);
@@ -370,9 +422,10 @@ std::unique_ptr<arcade_machine> game_catalog::create(const game_info &g, std::st
 		if (!v) { err = why; return nullptr; }
 		if (!load_desc(p, v->u54, lo, err) || !load_desc(p, v->u63, hi, err)) return nullptr;
 		interleave(lo, hi, r.program);
+		if (wide && !wwf_make_wide(r.program)) { err = "WWF widescreen: unexpected program bytes"; return nullptr; }
 		if (!load_wolf_gfx(p, id, r.gfx, err)) return nullptr;
 		load_dcs_words(p, r.dcs, wwf ? wwf_dcs : ht_dcs);
-		return std::make_unique<wunit_machine>(std::move(r), 528, wwf);
+		return std::make_unique<wunit_machine>(std::move(r), 528, wwf, wide);
 	}
 	err = tr("juego desconocido", "unknown game");
 	return nullptr;
@@ -388,6 +441,7 @@ bool game_catalog::program_image(const game_info &g, std::vector<u8> &out, std::
 		if (!uses_data_dir(g)) { err = why; return false; }
 		if (!read_whole_file(path_join(data_dir(g), "program.bin"), out)) { err = "data/" + id + "/program.bin"; return false; }
 		out.resize(0x100000, 0xff);
+		if (id == "wwfmaniaw" && !wwf_make_wide(out)) { err = "data/wwfmaniaw: not the WWF rev 1.30 program"; return false; }
 		return true;
 	}
 	std::vector<u8> lo, hi;
@@ -402,6 +456,7 @@ bool game_catalog::program_image(const game_info &g, std::vector<u8> &out, std::
 		if (!v || !load_desc(p, v->u54, lo, err) || !load_desc(p, v->u63, hi, err)) return false;
 	}
 	interleave(lo, hi, out);
+	if (id == "wwfmaniaw" && !wwf_make_wide(out)) { err = "WWF widescreen: unexpected program bytes"; return false; }
 	return true;
 }
 
@@ -418,5 +473,5 @@ std::string game_catalog::version_label(const game_info &g)
 		return v ? v->label : "";
 	}
 	if (!uses_data_dir(g)) return "";
-	return id == "nbahangt" ? "L1.3" : id == "wwfmania" ? "1.30" : "1.3";
+	return id == "nbahangt" ? "L1.3" : is_wwf(id) ? "1.30" : "1.3";
 }

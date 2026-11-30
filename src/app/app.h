@@ -84,7 +84,14 @@ private:
 	void stop_game();
 	void poll_events();
 	cabinet_inputs gather_inputs();
-	float aspect_value() const { static const float a[4] = { 4.0f / 3.0f, 16.0f / 9.0f, 16.0f / 10.0f, 0.0f }; return a[std::clamp(m_cfg.aspect, 0, 3)]; }
+	// "4:3 original" follows the machine (WWF widescreen is wider than 4:3)
+	float aspect_value() const
+	{
+		static const float a[4] = { 4.0f / 3.0f, 16.0f / 9.0f, 16.0f / 10.0f, 0.0f };
+		int i = std::clamp(m_cfg.aspect, 0, 3);
+		if (i == 0 && m_mach) return m_mach->display_aspect();
+		return a[i];
+	}
 	void save_screenshot(const u32 *px, int w, int h);
 	void refresh_availability();
 	void message(const std::string &m, u32 ms = 2500) { m_message = m; m_message_until = SDL_GetTicks() + ms; }

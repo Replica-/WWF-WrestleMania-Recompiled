@@ -20,6 +20,11 @@ public:
 	// keep palette bit 15 (palettes 128-255) through DMA and scanout, for boards whose video
 	// mux treats it as "show the background colour" (WWF WrestleMania); off = MAME behaviour
 	void set_keep_pal_bit15(bool keep) { m_keep_bit15 = keep; }
+	// widescreen capture: also keep each scanline's full 512 pixel video RAM row, starting
+	// pad pixels left of the first visible column; pad < 0 turns it off
+	static constexpr int WIDE_LINES = 320;
+	void set_wide_capture(int pad) { m_wide_pad = pad; if (pad >= 0) m_wide_lines.assign(size_t(WIDE_LINES) * 512, 0); }
+	const u16 *wide_line(int scanline) const { return &m_wide_lines[size_t(scanline) * 512]; }
 	std::function<void(int)> dma_irq_cb;
 
 	void to_shiftreg(offs_t address, u16 *shiftreg);
@@ -73,6 +78,8 @@ private:
 	u16 m_midtunit_control = 0;
 	bool m_gfx_rom_large = false;
 	bool m_keep_bit15 = false;
+	int m_wide_pad = -1;
+	std::vector<u16> m_wide_lines;
 	u32 m_gfxbank_offset[2] = { 0, 0x400000 };
 	std::unique_ptr<u16[]> m_local_videoram;
 	u8 m_videobank_select = 0;

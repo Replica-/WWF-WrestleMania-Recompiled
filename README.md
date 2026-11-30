@@ -107,6 +107,55 @@ NVRAM) works the same way. Launch it directly with `--game wwfmania`.
 builds `recomp\wwfmania.dll` from your ROMs in a few minutes, and the launcher then tags the game
 **REC**. Without that step the game still runs, in the interpreter.
 
+### Widescreen
+
+![WWF WrestleMania Widescreen: a match filling the wide screen](docs/wwf/wwf_widescreen_fight.png)
+
+The same moment, original (4:3) and widescreen. The middle of the widescreen picture is
+pixel-identical to the original; the sides are extra ring and crowd the game now draws:
+
+| Original (4:3) | Widescreen |
+|---|---|
+| ![Original 4:3](docs/wwf/wwf_normal.png) | ![Widescreen](docs/wwf/wwf_widescreen.png) |
+
+Menus and the other screens keep their original 4:3 framing:
+
+![Character select in the widescreen version, 4:3 with black sides](docs/wwf/wwf_widescreen_menu.png)
+
+**WWF WrestleMania Widescreen** (`--game wwfmaniaw`) is a second entry in the launcher. The
+fighting view fills a widescreen display: during a match it shows the game's whole 512-pixel
+video page instead of the middle 400 columns, about 1.71:1, close to 16:9. Menus, attract mode,
+character select and the other screens stay at their original 4:3, with black sides, so the
+picture does not change size. It uses the same `wwfmania.zip` and needs rev 1.30. The
+recompile script builds `recomp\wwfmaniaw.dll` for it alongside the normal one.
+
+How it works:
+
+* **Game side:** the game itself is told to draw the full page. That is the `WIDESCREEN=1` build
+  of [Replica-/wwf-wrestlemania](https://github.com/Replica-/wwf-wrestlemania), which changes the
+  screen clip window and moves the getup meters 56 pixels further out. Compared with rev 1.30
+  that is 18 bytes of program, so the app applies them to your own ROMs on load
+  (`wwf_wide_patch` in `games.cpp`, checked byte for byte against the source build). No ROM data
+  is distributed, and the graphics are unchanged.
+* **Emulator side:** the Wolf Unit keeps each scanline's full 512-pixel video RAM row
+  (`set_wide_capture` in `midway_video`). The frame is 512 wide, and all 512 columns are shown
+  while `GAMSTATE` (RAM `0x010F27E0`) is `INGAME`, the fight itself. The get-ready states also
+  run menus (title question, ladder screen), so they stay 4:3. The view widens 24 frames into
+  the fight, once the "VS" doors that open each match have slid fully off the wide page.
+  The "4:3 original" aspect setting follows the machine (`display_aspect()`), so the wide frame
+  is not squeezed.
+
+Checked headless (`tools/headless/cattest`, 7,200 frames: boot, attract mode, character select,
+a full match and game over):
+
+* the recompiled widescreen module and the interpreter give the same picture, RAM and PC on
+  every frame; after one `.miss` pass the module covers 100% of the first 3,000 frames;
+* in every sampled frame, all 512 columns show picture during a fight and the sides are black
+  everywhere else; frame by frame, the view switches exactly once on and once off per match;
+* the middle 400 columns are pixel-identical to the normal game until the two runs drift apart
+  (the wider view changes timing slightly, and with it the random numbers);
+* the normal `wwfmania` entry is unchanged: same frames, RAM and PC as before this work.
+
 ### Controls
 
 | | Player 1 | Player 2 | Pad |

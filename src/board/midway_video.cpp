@@ -431,6 +431,14 @@ void midtunit_video_device::scanline_update(screen_device &screen, bitmap_ind16 
 	u16 *const dest = &bitmap.pix(scanline);
 	int coladdr = params->coladdr << 1;
 	u16 const pmask = m_keep_bit15 ? 0xffff : 0x7fff;
+	// widescreen: keep the whole 512 pixel row, starting m_wide_pad pixels left of the
+	// first visible column (the game's page padding)
+	if (m_wide_pad >= 0 && scanline >= 0 && scanline < WIDE_LINES)
+	{
+		u16 *w = &m_wide_lines[size_t(scanline) * 512];
+		int c = coladdr - m_wide_pad;
+		for (int x = 0; x < 512; x++) w[x] = src[(c + x) & 0x1ff] & pmask;
+	}
 	for (int x = params->heblnk; x < params->hsblnk; x++)
 		dest[x] = src[coladdr++ & 0x1ff] & pmask;
 }
