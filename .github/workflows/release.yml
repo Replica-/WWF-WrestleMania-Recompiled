@@ -116,9 +116,10 @@ jobs:
           name: NBAJamRecomp-linux-x64
           path: NBAJamRecomp-linux-x64.tar.gz
 
-  # every push to main publishes (or refreshes) the release of the day: vYYYY.MM.DD
+  # every push to main publishes (or refreshes) the release of the day: vYYYY.MM.DD;
+  # a manual run (workflow_dispatch) on main does too
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: [windows, linux]
     runs-on: ubuntu-latest
     steps:
