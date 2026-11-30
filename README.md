@@ -9,6 +9,11 @@ modes, online play, cheats and **static recompilation** of each game's TMS34010 
 Created by **Pocket_lucho** with **Claude** (Anthropic).
 If you want to support me, go to https://buymeacoffee.com/pocket_lucho
 
+> **This fork adds WWF WrestleMania (Midway, 1995)**, which runs on the same Wolf Unit board
+> as NBA Hangtime: the game, its 5-button controls, the board's I/O shuffling, and one-click
+> static recompilation from your own `wwfmania.zip`. See [WWF WrestleMania](#wwf-wrestlemania)
+> below. Everything else is [PocketLucho/NBA-JAM---Recompiled](https://github.com/PocketLucho/NBA-JAM---Recompiled).
+
 | Game | Board | Status |
 |---|---|---|
 | NBA JAM (1993), rev 3.01 | T-Unit | runs from the MAME romset (its source code was never published) |
@@ -20,7 +25,9 @@ If you want to support me, go to https://buymeacoffee.com/pocket_lucho
 
 ## Download
 
-Windows x64 and Linux x64 (SteamOS included) packages: **[Releases](https://github.com/PocketLucho/NBA-JAM---Recompiled/releases/latest)**.
+Windows x64 and Linux x64 (SteamOS included) packages: **[Releases](https://github.com/Replica-/NBA-JAM---Recompiled/releases/latest)**
+(this fork, with WWF WrestleMania; the original project's are
+[here](https://github.com/PocketLucho/NBA-JAM---Recompiled/releases/latest)).
 GitHub Actions builds them from this repository on every push to `main`. Unpack, copy your ROMs
 into `roms/` (see below) and run `NBAJamRecomp`.
 
@@ -29,7 +36,7 @@ into `roms/` (see below) and run `NBAJamRecomp`.
 Midway's code, graphics, sound and music are copyrighted, so neither this repository nor
 the releases contain any of them. Each user copies their own files into `roms/`:
 
-* MAME romsets: `nbajam.zip`, `nbajamte.zip`, `nbahangt.zip`, `nbamht.zip`
+* MAME romsets: `nbajam.zip`, `nbajamte.zip`, `nbahangt.zip`, `nbamht.zip`, `wwfmania.zip`
 * and/or the ZIPs of the public source repositories ("Code → Download ZIP"):
   [historicalsource/nba-jam-tournament-edition](https://github.com/historicalsource/nba-jam-tournament-edition),
   [Asure/nba-jam-tournament-edition-SE](https://github.com/Asure/nba-jam-tournament-edition-SE),
@@ -76,7 +83,8 @@ game's TMS34010 program **statically recompiled to C++** from the user's own ROM
 
 After every instruction the cycle budget and the PC are checked as in the interpreter loop, so
 the result is **identical instruction for instruction**: picture, RAM and PC match the
-interpreter on every frame for all five games (2,400 frames of attract mode and play), and
+interpreter on every frame for all five NBA games (2,400 frames of attract mode and play) and
+for WWF WrestleMania (3,000 frames), and
 after one feedback pass 100% of the executed code runs from the module (~38,700-40,200
 recompiled instructions per T-Unit game).
 
@@ -86,6 +94,58 @@ translated code: graphics, sound and the program's data still come from the ROMs
 `data/` folder built from source), so a recompiled game still needs them. From the source code:
 `tools/build_recomp.sh <NBAJamRecomp folder> [--windows]`. **The modules come from copyrighted
 ROMs: do not share or upload them.**
+
+## WWF WrestleMania
+
+WWF WrestleMania (rev 1.30, 8/10/95; the 1.20 program ROMs of `wwfmaniab` also work) runs on
+the Wolf Unit like NBA Hangtime. The rest of the app (launcher, shaders, netplay, remapping,
+NVRAM) works the same way. Launch it directly with `--game wwfmania`.
+
+**Quick start (Windows):** unpack the release, put `wwfmania.zip` into `roms\`, double-click
+`RECOMPILAR_RECOMPILE.bat` (or run `RECOMPILAR_RECOMPILE.bat wwfmania` to build only WWF), then run
+`NBAJamRecomp.exe`. The recompile step downloads Zig once (~75 MB, nothing is installed),
+builds `recomp\wwfmania.dll` from your ROMs in a few minutes, and the launcher then tags the game
+**REC**. Without that step the game still runs, in the interpreter.
+
+### Controls
+
+| | Player 1 | Player 2 | Pad |
+|---|---|---|---|
+| Move | W A S D | arrows | D-pad / left stick |
+| Punch / Block / Power punch | Ins / Home / PgUp | Z / X / C | A / B / X |
+| Kick / Power kick | Del / PgDn | B / N | Y / RB |
+| Start / Coin | 1 / End | 2 / 6 | Start / Back |
+
+Two players, as on the cabinet. Everything can be remapped in the pause menu (Controls), which
+names the buttons after WWF's while it runs. Keys already saved in an older
+`nbajam_recomp.ini` are kept.
+
+### What WWF needed
+
+* **Game entry** (`src/app/games.cpp`): ROM CRCs from MAME's `midwunit.cpp` (program 1.30 and
+  1.20, 16 image ROMs, 4 DCS sound ROMs); `data/wwfmania/` source builds are supported too.
+* **I/O shuffling** (`src/board/wunit.cpp`): writing to the first I/O word reorders the board's
+  I/O addresses; only WWF's code uses it (ported from MAME's `wwfmania_io_0_w`).
+* **5-button panel**: punch / block / power punch on IN0, kick / power kick on IN1, and WWF's
+  DIP switch defaults. Buttons 4 and 5 were added to the input layer, key/pad mapping and
+  netplay packing.
+* **Video mux, palette bit 15** (`src/board/midway_video.cpp`, opt-in): the boot screen draws a
+  "LEVEL 1 SECURITY CHECK" line in palette 128 that the real board's video mux hides; Midway's
+  source (`DIAG.ASM`, POWERCMOS) says it "only shows up on pirate hardware". Keeping bit 15 hides it.
+  It is display only: RAM and PC are identical with and without it.
+
+Static recompilation: 71,381 instructions found statically; after one `.miss` feedback pass the
+module runs 100% of the executed code over 3,000 frames (boot, attract mode, character select and
+a match) with picture, RAM and PC identical to the interpreter on every frame.
+
+### Building WWF from source
+
+The WWF source is in [Replica-/wwf-wrestlemania](https://github.com/Replica-/wwf-wrestlemania),
+which rebuilds rev 1.30 with this project's `gspasm` (three GSPA compatibility fixes) and
+Midway's `LOAD2.EXE` under emu2: `tools/build.sh` (Linux or WSL). All 18 program and image ROMs it
+writes to `build/roms/` are byte-identical to `wwfmania.zip`, so they can go straight into
+`roms/` (files are matched by CRC32). The music and speech ROMs (`wwf_music-spch_l1.u2`-`u5`) are
+not in the source and always come from your romset.
 
 ## Repository layout
 
@@ -158,8 +218,8 @@ pack the art, compares the results with the original ROMs and writes `data/<game
 The code of this project is released under the BSD 3-Clause licence (see `LICENSE`).
 Third-party code: MAME CPU cores and ymfm (BSD 3-Clause), miniz (MIT / Unlicense),
 stb_truetype (public domain / MIT), SDL2 (zlib). Fonts: Bowlby One, Russo One and Oswald under
-the SIL Open Font License 1.1 (`src/third_party/fonts`). NBA JAM, NBA Hangtime and Midway are trademarks of
-their owners; this is a non-profit fan project not affiliated with them.
+the SIL Open Font License 1.1 (`src/third_party/fonts`). NBA JAM, NBA Hangtime, WWF WrestleMania
+and Midway are trademarks of their owners; this is a non-profit fan project not affiliated with them.
 
 ## Credits
 
@@ -167,3 +227,5 @@ their owners; this is a non-profit fan project not affiliated with them.
   [historicalsource](https://github.com/historicalsource)
 * [Asure](https://github.com/Asure): NBA JAM T.E. Special Edition and its sources
 * The MAME team, Aaron Giles (ymfm), dmsc (emu2)
+* WWF WrestleMania support in this fork: Replica- with Claude (Anthropic); board details
+  (I/O shuffling, inputs, ROM list) from MAME's `midwunit` driver
