@@ -111,51 +111,56 @@ builds `recomp\wwfmania.dll` from your ROMs in a few minutes, and the launcher t
 
 ### Widescreen
 
-![WWF WrestleMania Widescreen: a match filling the wide screen](docs/wwf/wwf_widescreen_fight.png)
+![WWF WrestleMania Widescreen, fullscreen on a 16:9 monitor](docs/wwf/wwf_widescreen_fight.png)
 
-The same moment, original (4:3) and widescreen. The middle of the widescreen picture is
-pixel-identical to the original; the sides are extra ring and crowd the game now draws:
+**WWF WrestleMania Widescreen** (`--game wwfmaniaw`) is a second entry in the launcher. In a
+fight the game draws a **640 x 302** screen instead of the arcade's 400 x 254: 120 more pixels
+of the arena on each side and 48 more lines of crowd at the top. On the arcade monitor's
+pixel shape that is 1.79:1, so it fills a 16:9 display (the app skips integer scaling for it).
+Menus, attract mode, character select and the other screens keep their original 4:3 framing,
+centred. It uses the same `wwfmania.zip` (rev 1.30), and the recompile script builds
+`recomp\wwfmaniaw.dll` for it alongside the normal one.
 
-| Original (4:3) | Widescreen |
+| Original (4:3) | Widescreen (early in a fight; the two runs pick different opponents) |
 |---|---|
 | ![Original 4:3](docs/wwf/wwf_normal.png) | ![Widescreen](docs/wwf/wwf_widescreen.png) |
 
-Menus and the other screens keep their original 4:3 framing:
+![Character select in the widescreen version, kept 4:3](docs/wwf/wwf_widescreen_menu.png)
 
-![Character select in the widescreen version, 4:3 with black sides](docs/wwf/wwf_widescreen_menu.png)
+How it works: the real board shows 400 x 254 pixels of a 512-pixel-wide video RAM, so a wider
+picture needs both a bigger (emulated) frame buffer and a game that draws into it.
 
-**WWF WrestleMania Widescreen** (`--game wwfmaniaw`) is a second entry in the launcher. The
-fighting view fills a widescreen display: during a match it shows the game's whole 512-pixel
-video page instead of the middle 400 columns, about 1.71:1, close to 16:9. Menus, attract mode,
-character select and the other screens stay at their original 4:3, with black sides, so the
-picture does not change size. It uses the same `wwfmania.zip` and needs rev 1.30. The
-recompile script builds `recomp\wwfmaniaw.dll` for it alongside the normal one.
-
-How it works:
-
-* **Game side:** the game itself is told to draw the full page. That is the widescreen build
-  of the source (`tools/wwf/build_wwf.sh --widescreen`, edits in `tools/wwf/widescreen.py`),
-  which changes the screen clip window and moves the getup meters 56 pixels further out.
-  Compared with rev 1.30 that is 18 bytes of program, so the app applies them to your own ROMs
-  on load (`wwf_wide_patch` in `games.cpp`, checked byte for byte against the source build). No
-  ROM data is distributed, and the graphics are unchanged.
-* **Emulator side:** the Wolf Unit keeps each scanline's full 512-pixel video RAM row
-  (`set_wide_capture` in `midway_video`). The frame is 512 wide, and all 512 columns are shown
-  while `GAMSTATE` (RAM `0x010F27E0`) is `INGAME`, the fight itself. The get-ready states also
-  run menus (title question, ladder screen), so they stay 4:3. The view widens 24 frames into
-  the fight, once the "VS" doors that open each match have slid fully off the wide page.
-  The "4:3 original" aspect setting follows the machine (`display_aspect()`), so the wide frame
-  is not squeezed.
+* **Emulator side** (`midway_video` `set_big_vram`, `wunit` `WIDE_*`): the video RAM becomes
+  1024 x 1024 pixels (the board's is 512 x 1024), the blitter's Y coordinate gets 10 bits
+  instead of 9, and the CPU's view of video RAM and the shift register transfers (used for page
+  erases and row copies) map onto it row for row. The machine builds the 640 x 302 picture from
+  the page on display, all of it while `GAMSTATE` (RAM `0x010F27E0`) is `INGAME` (shown 24
+  frames into the fight, once the "VS" doors have opened), the original 400 x 254 otherwise.
+* **Game side** (`tools/wwf/widescreen.py`, applied by `tools/wwf/build_wwf.sh --widescreen`):
+  constants only, so the code keeps its layout and the app makes the program from your own
+  rev 1.30 ROMs with a **95-byte patch** (`wwf_wide_patch` in `games.cpp`, checked byte for byte
+  against the source build); no ROM data is distributed and the graphics are unchanged.
+  * page padding, screen window (with the original's 32-pixel margin past each side), pages
+    (page 1 at video RAM row 512: the page erase copies row 510, which must stay blank),
+    blitter windows and the page erase height;
+  * the camera aims 48 lines higher, with its start position and front-fence limit;
+  * the getup ("RECOVER") meters park and slide in 120 pixels further out;
+  * the display-object pool (700 instead of 350) and the main blitter queue move to unused RAM
+    above the game's variables, for the extra background blocks a bigger screen needs.
+* Known limit: Royal Rumble entrants appear at the old screen edges (their start positions are
+  short immediates that cannot grow without changing code size).
 
 Checked headless (`tools/headless/cattest`, 7,200 frames: boot, attract mode, character select,
 a full match and game over):
 
-* the recompiled widescreen module and the interpreter give the same picture, RAM and PC on
-  every frame; after one `.miss` pass the module covers 100% of the first 3,000 frames;
-* in every sampled frame, all 512 columns show picture during a fight and the sides are black
-  everywhere else; frame by frame, the view switches exactly once on and once off per match;
-* the middle 400 columns are pixel-identical to the normal game until the two runs drift apart
-  (the wider view changes timing slightly, and with it the random numbers);
+* the 95-byte patch on rev 1.30 equals the widescreen build of Midway's source;
+* the recompiled module and the interpreter give the same picture, RAM and PC on every frame,
+  and after two `.miss` passes the module runs 100% of the code executed in those 7,200 frames;
+* **no undrawn pixels in any fight frame** (`WWF_HOLE_CHECK=1`: the erase source row is filled
+  with a marker, so any pixel the game does not draw after an erase shows it; the never-drawn
+  columns 640-1023 holding the marker confirm the check works);
+* frame by frame, the view switches exactly once on and once off per match, and the frame is
+  always 640 x 302;
 * the normal `wwfmania` entry is unchanged: same frames, RAM and PC as before this work.
 
 ### Controls

@@ -84,6 +84,7 @@ private:
 	void stop_game();
 	void poll_events();
 	cabinet_inputs gather_inputs();
+	void fit_params(int ww, int wh, bool &integer, float &aspect) const;
 	// "4:3 original" follows the machine (WWF widescreen is wider than 4:3)
 	float aspect_value() const
 	{

@@ -63,10 +63,12 @@ Las ROMs de musica y voces (wwf_music-spch_l1.u2-u5) no estan en la fuente y
 siempre salen de tu romset en roms\.
 
 WWF WrestleMania Widescreen (segunda entrada del lanzador, --game wwfmaniaw):
-los combates llenan una pantalla panoramica (casi 16:9); los menus y las demas
-pantallas siguen en 4:3. Usa el mismo wwfmania.zip, rev 1.30. Al cargar, el
-programa cambia 18 bytes de tus ROMs en memoria (la version WIDESCREEN=1 de la
-fuente); tus ficheros no se modifican.
+en los combates el juego dibuja una pantalla de 640 x 302 en vez de 400 x 254
+(mas arena a los lados y mas publico arriba) y llena una pantalla 16:9; los
+menus y las demas pantallas siguen en 4:3. Usa el mismo wwfmania.zip, rev 1.30.
+Al cargar, el programa cambia 95 bytes de tus ROMs en memoria (la version
+panoramica de la fuente, tools/wwf/build_wwf.sh --widescreen) y emula una
+memoria de video mayor que la de la placa; tus ficheros no se modifican.
 
 Controles de WWF: punetazo, bloqueo, punetazo fuerte (botones 1-3), patada y
 patada fuerte (botones 4-5). Dos jugadores.

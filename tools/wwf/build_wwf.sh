@@ -8,8 +8,8 @@
 #    <wwf source>   https://github.com/historicalsource/wwf-wrestlemania, as a checkout
 #                   or as the ZIP from "Code -> Download ZIP"
 #    [output dir]   default: build/wwf (build/wwf-wide with --widescreen)
-#    --widescreen   the widescreen variant (tools/wwf/widescreen.py): the game draws its whole
-#                   512 pixel page; only 18 program bytes change
+#    --widescreen   the widescreen variant (tools/wwf/widescreen.py): the game draws a 640 x 302
+#                   screen into a bigger video RAM that the app emulates; 95 program bytes change
 #    --data DIR     also write DIR/wwfmania/ (DIR/wwfmaniaw/ with --widescreen) with
 #                   program.bin + gfx.bin, which the app uses when the ROMs are not in roms/
 #

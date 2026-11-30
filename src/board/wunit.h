@@ -18,8 +18,8 @@ class wunit_machine : public arcade_machine, private mem_bus
 {
 public:
 	// wwf: WWF WrestleMania (I/O address shuffling, 5-button panel, its own DIP defaults)
-	// wide: WWF widescreen (program patched to draw its whole 512 pixel page): the frame is
-	// 512 wide; the full width is shown while a match is on, the middle 400 otherwise
+	// wide: WWF widescreen (program patched to draw a 640 x 302 screen into a bigger video
+	// RAM than the board's): all of it is shown during a fight, the original 400 x 254 otherwise
 	explicit wunit_machine(wunit_roms roms, int pic_upper = 528, bool wwf = false, bool wide = false);
 	~wunit_machine() override;
 
@@ -29,7 +29,12 @@ public:
 	int height() const override { return m_vis_h; }
 	const u32 *frame() const override { return m_frame.data(); }
 	double refresh_hz() const override;
-	float display_aspect() const override { return m_wide ? (4.0f / 3.0f) * 512.0f / 400.0f : 4.0f / 3.0f; }
+	// the board's pixels are (4/3) * 254 / 400 wide (400 x 254 fills a 4:3 monitor)
+	float display_aspect() const override { return m_wide ? (4.0f / 3.0f) * (254.0f / 400.0f) * float(WIDE_W) / float(WIDE_H) : 4.0f / 3.0f; }
+	// WWF widescreen screen (tools/wwf/widescreen.py): 120 more pixels each side, 48 more
+	// lines at the top; page 1 starts at video RAM row 512 (row 510 must stay blank: the
+	// game's page erase copies it)
+	static constexpr int WIDE_W = 640, WIDE_H = 302, WIDE_PAD = 120, WIDE_PAGE1 = 512;
 	void set_inputs(const cabinet_inputs &in) override;
 	void set_dips(const dip_settings &d) override;
 	void take_audio(std::vector<float> &out) override;
@@ -89,6 +94,9 @@ private:
 	bool m_wide = false;
 	bool wide_full_now();         // WWF widescreen: is a match on (show all 512 columns)?
 	int m_ingame_frames = 0;
+	// tests (WWF_HOLE_CHECK): fight frames with undrawn pixels (holes) / not redrawn at all
+	bool m_hole_check = false;
+	u32 m_hole_frames = 0, m_skip_frames = 0, m_mark_offscreen = 0;
 	u8 m_ioshuffle[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7 };
 
 	std::vector<u32> m_frame;

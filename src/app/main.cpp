@@ -348,20 +348,45 @@ void app::open_window()
 	if (!m_ren) m_ren = SDL_CreateRenderer(m_win, -1, SDL_RENDERER_SOFTWARE);
 }
 
+// How the game picture is fitted to the window. A widescreen game (WWF WrestleMania
+// Widescreen, about 1.71:1) fills the screen with the "4:3 original" setting: no integer
+// scaling, and the window's own shape when it is within 7% of the game's (16:9 and 16:10).
+// The other aspect settings, and every other game, use the settings as they are.
+void app::fit_params(int ww, int wh, bool &integer, float &aspect) const
+{
+	integer = m_cfg.integer_scale;
+	aspect = aspect_value();
+	if (!m_mach || m_cfg.aspect != 0 || ww <= 0 || wh <= 0) return;
+	float ma = m_mach->display_aspect();
+	if (ma < 1.5f) return;
+	integer = false;
+	float wa = float(ww) / float(wh);
+	if (std::fabs(wa / ma - 1.0f) <= 0.07f) aspect = wa;
+}
+
 // the game picture (with the shader) and the menu layer on top; either may be missing
 void app::present(const u32 *px, int w, int h, const ui_canvas *ui)
 {
 	if (m_shot && ui && getenv("NBA_SHOT_UI")) save_screenshot(ui->px.data(), ui->w, ui->h);   // tests: the menu layer
 	else if (m_shot && px) save_screenshot(px, w, h);
 	else if (m_shot && ui) save_screenshot(ui->px.data(), ui->w, ui->h);
+	// no mouse pointer over a fullscreen game (it comes back with the menus)
+	int cursor = (m_cfg.fullscreen && m_screen == screen::game && !m_menu_open) ? SDL_DISABLE : SDL_ENABLE;
+	if (SDL_ShowCursor(SDL_QUERY) != cursor) SDL_ShowCursor(cursor);
+	bool integer;
+	float aspect;
 	if (m_gl.ok())
 	{
-		m_gl.present(px, w, h, m_cfg.shader, m_cfg.integer_scale, m_cfg.scan_strength, aspect_value(),
+		int gw = 0, gh = 0;
+		SDL_GL_GetDrawableSize(m_win, &gw, &gh);
+		fit_params(gw, gh, integer, aspect);
+		m_gl.present(px, w, h, m_cfg.shader, integer, m_cfg.scan_strength, aspect,
 		             ui ? ui->px.data() : nullptr, ui ? ui->w : 0, ui ? ui->h : 0);
 		return;
 	}
 	int ww, wh;
 	SDL_GetRendererOutputSize(m_ren, &ww, &wh);
+	fit_params(ww, wh, integer, aspect);
 	SDL_SetRenderDrawColor(m_ren, 0, 0, 0, 255);
 	SDL_RenderClear(m_ren);
 	if (px)
@@ -376,7 +401,7 @@ void app::present(const u32 *px, int w, int h, const ui_canvas *ui)
 		}
 		SDL_UpdateTexture(m_tex, nullptr, px, w * 4);
 		SDL_Rect dst;
-		output_rect(ww, wh, w, h, m_cfg.integer_scale, aspect_value(), dst.x, dst.y, dst.w, dst.h);
+		output_rect(ww, wh, w, h, integer, aspect, dst.x, dst.y, dst.w, dst.h);
 		SDL_RenderCopy(m_ren, m_tex, nullptr, &dst);
 		if (m_cfg.shader >= 2 && dst.h >= h * 2)
 		{

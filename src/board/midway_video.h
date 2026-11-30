@@ -20,11 +20,16 @@ public:
 	// keep palette bit 15 (palettes 128-255) through DMA and scanout, for boards whose video
 	// mux treats it as "show the background colour" (WWF WrestleMania); off = MAME behaviour
 	void set_keep_pal_bit15(bool keep) { m_keep_bit15 = keep; }
-	// widescreen capture: also keep each scanline's full 512 pixel video RAM row, starting
-	// pad pixels left of the first visible column; pad < 0 turns it off
-	static constexpr int WIDE_LINES = 320;
-	void set_wide_capture(int pad) { m_wide_pad = pad; if (pad >= 0) m_wide_lines.assign(size_t(WIDE_LINES) * 512, 0); }
-	const u16 *wide_line(int scanline) const { return &m_wide_lines[size_t(scanline) * 512]; }
+	// "Big" video RAM (WWF WrestleMania widescreen): 1024 x 1024 pixels instead of the board's
+	// 512 x 1024, with 10-bit DMA Y, so the game can draw a larger screen than the hardware
+	// shows. The CPU's view (512 pixel pitch) and the shift registers map onto it row for row;
+	// the machine builds its picture from it with big_row(). Call before start().
+	static constexpr int BIG_PITCH = 1024, BIG_ROWS = 1024;
+	void set_big_vram(bool big) { m_big = big; m_ymask = big ? 0x3ff : 0x1ff; }
+	const u16 *big_row(int row) const { return &m_local_videoram[size_t(row & (BIG_ROWS - 1)) * BIG_PITCH]; }
+	u16 *big_row_w(int row) { return &m_local_videoram[size_t(row & (BIG_ROWS - 1)) * BIG_PITCH]; }   // tests
+	// video RAM row (512-pitch units) that the display showed on a scanline
+	int display_row(int scanline) const { return (scanline >= 0 && scanline < 512) ? m_disp_row[scanline] : 0; }
 	std::function<void(int)> dma_irq_cb;
 
 	void to_shiftreg(offs_t address, u16 *shiftreg);
@@ -58,7 +63,10 @@ private:
 	emu_timer *m_dma_timer = nullptr;
 
 	static constexpr u32 XPOSMASK = 0x3ff;
-	static constexpr u32 YPOSMASK = 0x1ff;
+	static constexpr u32 YPOSMASK = 0x1ff;   // the board's; dma_draw uses m_ymask
+
+	// index of a pixel given in the board's 512-pitch layout
+	size_t vidx(size_t i512) const { return m_big ? ((i512 >> 9) * BIG_PITCH + (i512 & 511)) : i512; }
 
 	template <int BitsPerPixel, bool XFlip, bool Skip, bool Scale, op_type_t Zero, op_type_t NonZero> void dma_draw();
 	void dma_draw_none() {}
@@ -78,8 +86,10 @@ private:
 	u16 m_midtunit_control = 0;
 	bool m_gfx_rom_large = false;
 	bool m_keep_bit15 = false;
-	int m_wide_pad = -1;
-	std::vector<u16> m_wide_lines;
+	bool m_big = false;
+	u16 m_big_sr[2 * BIG_PITCH] = {};   // shift register contents as full big rows
+	u32 m_ymask = 0x1ff;
+	u16 m_disp_row[512] = {};
 	u32 m_gfxbank_offset[2] = { 0, 0x400000 };
 	std::unique_ptr<u16[]> m_local_videoram;
 	u8 m_videobank_select = 0;

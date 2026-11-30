@@ -1,6 +1,9 @@
 // wunit.cpp - Midway Wolf-unit board (see header)
 #include "wunit.h"
 #include "../recomp/rc_abi.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 
 static constexpr u32 CPU_CLOCK = 50000000;
 static constexpr u32 PIXEL_CLOCK = 8000000;
@@ -41,7 +44,9 @@ wunit_machine::wunit_machine(wunit_roms roms, int pic_upper, bool wwf, bool wide
 
 	m_video.set_gfx_rom_large(true);
 	m_video.set_keep_pal_bit15(m_wwf);
-	if (m_wide) m_video.set_wide_capture(56);   // WWF DISPLAY.EQU SCRNXP: 56 pixels of page padding
+	if (m_wide) m_video.set_big_vram(true);     // WWF widescreen: the game draws a 640 x 302 screen
+	// tests: WWF_HOLE_CHECK=1 finds fight pixels the game did not draw (status(), stderr)
+	m_hole_check = m_wide && std::getenv("WWF_HOLE_CHECK") != nullptr;
 	m_video.start(m_roms.gfx.data(), m_roms.gfx.size());
 	m_video.dma_irq_cb = [this](int state) { m_maincpu.set_input_line(0, state); };
 
@@ -83,18 +88,71 @@ void wunit_machine::capture_frame()
 	int w = vis.width(), h = vis.height();
 	if (m_wide)
 	{
-		// WWF widescreen: 512 columns from the video RAM rows; outside a match only the
-		// middle 400 (the original picture), the sides black
-		w = 512;
+		// WWF widescreen: the game (widescreen build, tools/wwf/widescreen.py) draws a
+		// WIDE_W x WIDE_H screen into the big video RAM: page 0 at row 0, page 1 at row
+		// WIDE_PAGE1, screen x 0 at column WIDE_PAD, the original screen at rows 0-253.
+		// The display still points at row 0 or 256 for the page it shows.
+		w = WIDE_W; h = WIDE_H;
 		if (w != m_vis_w || h != m_vis_h) { m_vis_w = w; m_vis_h = h; m_frame.assign(size_t(w) * h, 0); }
-		bool full = wide_full_now();
-		int x0 = full ? 0 : 56, x1 = full ? 512 : 456;
-		for (int y = 0; y < h; y++)
+		int base = m_video.display_row(vis.min_y) >= 128 ? WIDE_PAGE1 : 0;
+		if (wide_full_now())
 		{
-			const u16 *src = m_video.wide_line(vis.min_y + y);
-			u32 *dst = &m_frame[size_t(y) * w];
-			for (int x = 0; x < 512; x++)
-				dst[x] = (x < x0 || x >= x1 || (src[x] & 0x8000)) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+			for (int y = 0; y < h; y++)
+			{
+				const u16 *src = m_video.big_row(base + y);
+				u32 *dst = &m_frame[size_t(y) * w];
+				for (int x = 0; x < w; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+			}
+			if (m_hole_check)
+			{
+				// tests: the game erases a page by copying video RAM rows 510-511 over it (they
+				// lie outside both pages) and then draws the screen. Filling those rows with a
+				// marker makes every pixel the game did not draw after the erase show the marker.
+				const u16 MARK = 0xfffe;
+				for (int r = 510; r <= 511; r++)
+				{
+					u16 *row = m_video.big_row_w(r);
+					for (int x = 0; x < midtunit_video_device::BIG_PITCH; x++) row[x] = MARK;
+				}
+				u32 n = 0;
+				int minx = w, maxx = -1, miny = h, maxy = -1;
+				for (int y = 0; y < h; y++)
+				{
+					const u16 *row = m_video.big_row(base + y);
+					for (int x = 0; x < w; x++)
+						if (row[x] == MARK)
+						{
+							n++;
+							minx = std::min(minx, x); maxx = std::max(maxx, x); miny = std::min(miny, y); maxy = std::max(maxy, y);
+						}
+				}
+				// sanity: columns 640-1023 of the page are erased but never drawn, so they must
+				// hold the marker if the erase copied it
+				u32 off = 0;
+				for (int y = 0; y < h; y++)
+				{
+					const u16 *row = m_video.big_row(base + y);
+					for (int x = w; x < midtunit_video_device::BIG_PITCH; x++) off += row[x] == MARK;
+				}
+				m_mark_offscreen = off;
+				if (n && m_ingame_frames >= 30)
+				{
+					if (n < u32(w * h / 4)) m_hole_frames++; else m_skip_frames++;
+					std::fprintf(stderr, "undrawn frame=%llu pixels=%u box=%d,%d-%d,%d\n", (unsigned long long)m_frames, n, minx, miny, maxx, maxy);
+				}
+			}
+		}
+		else
+		{
+			// outside the fight: the original 400 x 254 screen, centred, black around it
+			std::fill(m_frame.begin(), m_frame.end(), 0xff000000u);
+			int oy = (h - 254) / 2;
+			for (int y = 0; y < 254; y++)
+			{
+				const u16 *src = m_video.big_row(base + y) + WIDE_PAD;
+				u32 *dst = &m_frame[size_t(y + oy) * w + WIDE_PAD];
+				for (int x = 0; x < 400; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+			}
 		}
 		m_frames++;
 		return;
@@ -195,8 +253,11 @@ void wunit_machine::set_nvram(const std::vector<u8> &d)
 std::string wunit_machine::status() const
 {
 	auto &d = const_cast<dcs_audio &>(m_dcs);
-	return string_format("frames=%llu dma=%llu dcs in=%u out=%u dacirq=%u cyc=%llu", (unsigned long long)m_frames, (unsigned long long)m_video.m_dma_count,
+	std::string s = string_format("frames=%llu dma=%llu dcs in=%u out=%u dacirq=%u cyc=%llu", (unsigned long long)m_frames, (unsigned long long)m_video.m_dma_count,
 		d.m_dbg_in, d.m_dbg_out, d.m_dbg_irq, (unsigned long long)d.cpu().get_pc());
+	if (m_hole_check)
+		s += string_format(" hole_frames=%u skipped_frames=%u marker_offscreen=%u", m_hole_frames, m_skip_frames, m_mark_offscreen);
+	return s;
 }
 
 // ---------------------------------------------------------------------------
@@ -249,7 +310,10 @@ void wunit_machine::pic_write(u8 data)
 bool wunit_machine::wide_full_now()
 {
 	static constexpr int WIDE_DELAY = 24;   // doors fully out of the 512 wide page after ~16
-	if (m_ram[(0x010F27E0 - 0x01000000) >> 4] == 4) { if (m_ingame_frames < WIDE_DELAY) m_ingame_frames++; }
+	if (m_ram[(0x010F27E0 - 0x01000000) >> 4] == 4)
+	{
+		if (m_ingame_frames < WIDE_DELAY) m_ingame_frames++;
+	}
 	else m_ingame_frames = 0;
 	return m_ingame_frames >= WIDE_DELAY;
 }

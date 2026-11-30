@@ -170,33 +170,111 @@ static const prog_version *wolf_version(rom_pool &p, const std::string &id)
 }
 
 // WWF WrestleMania widescreen: rev 1.30 rebuilt from source with tools/wwf/build_wwf.sh
-// --widescreen (edits: tools/wwf/widescreen.py): the screen window SCRNST/SCRNEND (DISPLAY.EQU)
-// becomes [0,-56]-[254,456], the whole 512 pixel page, instead of [0,-32]-[254,432], and
-// the getup meters (WRESTLE2.ASM ONSCR_X / OFFSCR_X) park and slide in 56 pixels further out.
-// These are all the bytes that build changes; the graphics are unchanged.
+// --widescreen (edits and reasons: tools/wwf/widescreen.py). The game draws a 640 x 302
+// screen (120 more pixels each side, 48 more lines at the top) into the bigger video RAM that
+// wunit emulates for it: page padding, screen window, page positions, DMA windows, page erase,
+// camera height and getup meter positions. All are constants, so the code keeps its layout;
+// these are all the bytes that build changes. The graphics are unchanged.
 // { offset in the interleaved program (u54 = even, u63 = odd bytes), rev 1.30, widescreen }
 static const struct { u32 off; u8 from, to; } wwf_wide_patch[] = {
-	{ 0x00640, 0xe0, 0xc8 },   // FF803200 DISPLAY.ASM:1444  clear_objs: SCRNST
-	{ 0x0064c, 0xb0, 0xc8 },   // FF803260 DISPLAY.ASM:1446  clear_objs: SCRNEND
-	{ 0x0daa8, 0xdd, 0x15 },   // FF86D540 WRESTLE2.ASM      getup meter: OFFSCR_X 221 -> 277
-	{ 0x0daa9, 0x00, 0x01 },
-	{ 0x0db10, 0xdd, 0x15 },   // FF86D880 WRESTLE2.ASM      slide_offscr: OFFSCR_X
-	{ 0x0db11, 0x00, 0x01 },
-	{ 0x0db7a, 0xad, 0xe5 },   // FF86DBD0 WRESTLE2.ASM      ONSCR_X 173 -> 229
-	{ 0x1e29e, 0xb0, 0xc8 },   // FF8F14F0 ATTRACT.ASM       SCRNEND
-	{ 0x1ec7a, 0xb0, 0xc8 },   // FF8F63D0 ATTRACT.ASM
-	{ 0x1f94a, 0xb0, 0xc8 },   // FF8FCA50 ATTRACT.ASM
-	{ 0x1fb16, 0xb0, 0xc8 },   // FF8FD8B0 ATTRACT.ASM
-	{ 0x20d58, 0xb0, 0xc8 },   // FF906AC0 ATTRACT.ASM
-	{ 0x20dd6, 0xb0, 0xc8 },   // FF906EB0 ATTRACT.ASM
-	{ 0x21a82, 0xb0, 0xc8 },   // FF90D410 ATTRACT.ASM
-	{ 0x24a0a, 0xb0, 0xc8 },   // FF925050 AUDIT.ASM
-	{ 0x388b2, 0xb0, 0xc8 },   // FF9C4590 SCREEN.ASM
-	{ 0x388d2, 0xb0, 0xc8 },   // FF9C4690 SCREEN.ASM
-	{ 0x3ad38, 0xb0, 0xc8 },   // FF9D69C0 PROGRESS.ASM
+	{ 0x00274, 0x38, 0x78 },   // FF8013A0 DISPLAY.ASM:802
+	{ 0x00277, 0x01, 0x02 },   // FF8013B0 DISPLAY.ASM:802
+	{ 0x0027b, 0x01, 0x02 },   // FF8013D0 DISPLAY.ASM:803
+	{ 0x0027c, 0xfd, 0x2d },   // FF8013E0 DISPLAY.ASM:803
+	{ 0x0027d, 0x01, 0x03 },   // FF8013E0 DISPLAY.ASM:803
+	{ 0x00288, 0x38, 0x78 },   // FF801440 DISPLAY.ASM:807
+	{ 0x0028e, 0xfd, 0x2d },   // FF801470 DISPLAY.ASM:808
+	{ 0x0028f, 0x00, 0x01 },   // FF801470 DISPLAY.ASM:808
+	{ 0x0029a, 0x38, 0x78 },   // FF8014D0 DISPLAY.ASM:812
+	{ 0x0029d, 0x01, 0x02 },   // FF8014E0 DISPLAY.ASM:812
+	{ 0x002a1, 0x01, 0x02 },   // FF801500 DISPLAY.ASM:813
+	{ 0x002a2, 0xfd, 0x2d },   // FF801510 DISPLAY.ASM:813
+	{ 0x002a3, 0x01, 0x03 },   // FF801510 DISPLAY.ASM:813
+	{ 0x002ac, 0x70, 0x00 },   // FF801560 DISPLAY.ASM:817
+	{ 0x002ad, 0xaf, 0x7b },   // FF801560 DISPLAY.ASM:817
+	{ 0x002ae, 0x04, 0x2a },   // FF801570 DISPLAY.ASM:817
+	{ 0x00510, 0xff, 0x7f },   // FF802880 DISPLAY.ASM:1355
+	{ 0x00511, 0x01, 0x02 },   // FF802880 DISPLAY.ASM:1355
+	{ 0x00526, 0xfd, 0x2d },   // FF802930 DISPLAY.ASM:1359
+	{ 0x00527, 0x01, 0x03 },   // FF802930 DISPLAY.ASM:1359
+	{ 0x00598, 0xff, 0x7f },   // FF802CC0 DISPLAY.ASM:1395
+	{ 0x00599, 0x01, 0x02 },   // FF802CC0 DISPLAY.ASM:1395
+	{ 0x005ae, 0xfd, 0x2d },   // FF802D70 DISPLAY.ASM:1399
+	{ 0x005af, 0x01, 0x03 },   // FF802D70 DISPLAY.ASM:1399
+	{ 0x00640, 0xe0, 0x68 },   // FF803200 DISPLAY.ASM:1444
+	{ 0x0064c, 0xb0, 0x28 },   // FF803260 DISPLAY.ASM:1446
+	{ 0x0064d, 0x01, 0x02 },   // FF803260 DISPLAY.ASM:1446
+	{ 0x0064e, 0xfe, 0x2e },   // FF803270 DISPLAY.ASM:1446
+	{ 0x0064f, 0x00, 0x01 },   // FF803270 DISPLAY.ASM:1446
+	{ 0x00664, 0x30, 0x00 },   // FF803320 DISPLAY.ASM:1452
+	{ 0x00665, 0x02, 0x00 },   // FF803320 DISPLAY.ASM:1452
+	{ 0x00666, 0x00, 0x20 },   // FF803330 DISPLAY.ASM:1452
+	{ 0x00670, 0x5e, 0xbc },   // FF803380 DISPLAY.ASM:1454
+	{ 0x00671, 0x01, 0x02 },   // FF803380 DISPLAY.ASM:1454
+	{ 0x00d91, 0x01, 0x03 },   // FF806C80 DISPLAY.ASM:2563
+	{ 0x00e1d, 0x03, 0x05 },   // FF8070E0 DISPLAY.ASM:2652
+	{ 0x00e85, 0x03, 0x05 },   // FF807420 DISPLAY.ASM:2713
+	{ 0x00f0d, 0x08, 0x0a },   // FF807860 DISPLAY.ASM:2783
+	{ 0x016c4, 0x10, 0x20 },   // FF80B620 MAIN.ASM:658
+	{ 0x01722, 0x7f, 0x97 },   // FF80B910 MAIN.ASM:706
+	{ 0x0d328, 0xe5, 0xb5 },   // FF869940 WRESTLE.ASM:6694
+	{ 0x0d33a, 0xe9, 0xb9 },   // FF8699D0 WRESTLE.ASM:6698
+	{ 0x0daa8, 0xdd, 0x55 },   // FF86D540 WRESTLE2.ASM:1016
+	{ 0x0daa9, 0x00, 0x01 },   // FF86D540 WRESTLE2.ASM:1016
+	{ 0x0db10, 0xdd, 0x55 },   // FF86D880 WRESTLE2.ASM:1058
+	{ 0x0db11, 0x00, 0x01 },   // FF86D880 WRESTLE2.ASM:1058
+	{ 0x0db7a, 0xad, 0x25 },   // FF86DBD0 WRESTLE2.ASM:1103
+	{ 0x0db7b, 0x00, 0x01 },   // FF86DBD0 WRESTLE2.ASM:1103
+	{ 0x0e1c2, 0x27, 0xf7 },   // FF870E10 WRESTLE2.ASM:2116
+	{ 0x0e1c3, 0xff, 0xfe },   // FF870E10 WRESTLE2.ASM:2116
+	{ 0x0e228, 0x68, 0x98 },   // FF871140 WRESTLE2.ASM:2164
+	{ 0x1e29e, 0xb0, 0x28 },   // FF8F14F0 ATTRACT.ASM:288
+	{ 0x1e29f, 0x01, 0x02 },   // FF8F14F0 ATTRACT.ASM:288
+	{ 0x1e2a0, 0xfe, 0x2e },   // FF8F1500 ATTRACT.ASM:288
+	{ 0x1e2a1, 0x00, 0x01 },   // FF8F1500 ATTRACT.ASM:288
+	{ 0x1ec7a, 0xb0, 0x28 },   // FF8F63D0 ATTRACT.ASM:1106
+	{ 0x1ec7b, 0x01, 0x02 },   // FF8F63D0 ATTRACT.ASM:1106
+	{ 0x1ec7c, 0xfe, 0x2e },   // FF8F63E0 ATTRACT.ASM:1106
+	{ 0x1ec7d, 0x00, 0x01 },   // FF8F63E0 ATTRACT.ASM:1106
+	{ 0x1f94a, 0xb0, 0x28 },   // FF8FCA50 ATTRACT.ASM:1687
+	{ 0x1f94b, 0x01, 0x02 },   // FF8FCA50 ATTRACT.ASM:1687
+	{ 0x1f94c, 0xfe, 0x2e },   // FF8FCA60 ATTRACT.ASM:1687
+	{ 0x1f94d, 0x00, 0x01 },   // FF8FCA60 ATTRACT.ASM:1687
+	{ 0x1fb16, 0xb0, 0x28 },   // FF8FD8B0 ATTRACT.ASM:1859
+	{ 0x1fb17, 0x01, 0x02 },   // FF8FD8B0 ATTRACT.ASM:1859
+	{ 0x1fb18, 0xfe, 0x2e },   // FF8FD8C0 ATTRACT.ASM:1859
+	{ 0x1fb19, 0x00, 0x01 },   // FF8FD8C0 ATTRACT.ASM:1859
+	{ 0x20d58, 0xb0, 0x28 },   // FF906AC0 ATTRACT.ASM:3325
+	{ 0x20d59, 0x01, 0x02 },   // FF906AC0 ATTRACT.ASM:3325
+	{ 0x20d5a, 0xfe, 0x2e },   // FF906AD0 ATTRACT.ASM:3325
+	{ 0x20d5b, 0x00, 0x01 },   // FF906AD0 ATTRACT.ASM:3325
+	{ 0x20dd6, 0xb0, 0x28 },   // FF906EB0 ATTRACT.ASM:3404
+	{ 0x20dd7, 0x01, 0x02 },   // FF906EB0 ATTRACT.ASM:3404
+	{ 0x20dd8, 0xfe, 0x2e },   // FF906EC0 ATTRACT.ASM:3404
+	{ 0x20dd9, 0x00, 0x01 },   // FF906EC0 ATTRACT.ASM:3404
+	{ 0x21a82, 0xb0, 0x28 },   // FF90D410 ATTRACT.ASM:3864
+	{ 0x21a83, 0x01, 0x02 },   // FF90D410 ATTRACT.ASM:3864
+	{ 0x21a84, 0xfe, 0x2e },   // FF90D420 ATTRACT.ASM:3864
+	{ 0x21a85, 0x00, 0x01 },   // FF90D420 ATTRACT.ASM:3864
+	{ 0x24a0a, 0xb0, 0x28 },   // FF925050 AUDIT.ASM:1016
+	{ 0x24a0b, 0x01, 0x02 },   // FF925050 AUDIT.ASM:1016
+	{ 0x24a0c, 0xfe, 0x2e },   // FF925060 AUDIT.ASM:1016
+	{ 0x24a0d, 0x00, 0x01 },   // FF925060 AUDIT.ASM:1016
+	{ 0x388b2, 0xb0, 0x28 },   // FF9C4590 SCREEN.ASM:106
+	{ 0x388b3, 0x01, 0x02 },   // FF9C4590 SCREEN.ASM:106
+	{ 0x388b4, 0xfe, 0x2e },   // FF9C45A0 SCREEN.ASM:106
+	{ 0x388b5, 0x00, 0x01 },   // FF9C45A0 SCREEN.ASM:106
+	{ 0x388d2, 0xb0, 0x28 },   // FF9C4690 SCREEN.ASM:115
+	{ 0x388d3, 0x01, 0x02 },   // FF9C4690 SCREEN.ASM:115
+	{ 0x388d4, 0xfe, 0x2e },   // FF9C46A0 SCREEN.ASM:115
+	{ 0x388d5, 0x00, 0x01 },   // FF9C46A0 SCREEN.ASM:115
+	{ 0x3ad38, 0xb0, 0x28 },   // FF9D69C0 PROGRESS.ASM:2617
+	{ 0x3ad39, 0x01, 0x02 },   // FF9D69C0 PROGRESS.ASM:2617
+	{ 0x3ad3a, 0xfe, 0x2e },   // FF9D69D0 PROGRESS.ASM:2617
+	{ 0x3ad3b, 0x00, 0x01 },   // FF9D69D0 PROGRESS.ASM:2617
 };
 // True if program is now the widescreen program (patched from rev 1.30, or already built
-// with WIDESCREEN=1); false for any other program, which is left alone.
+// with build_wwf.sh --widescreen); false for any other program, which is left alone.
 static bool wwf_make_wide(std::vector<u8> &program)
 {
 	bool orig = true, wide = true;

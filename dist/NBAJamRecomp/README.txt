@@ -63,10 +63,13 @@ The music and speech ROMs (wwf_music-spch_l1.u2-u5) are not in the source
 and always come from your romset in roms\.
 
 WWF WrestleMania Widescreen (second entry in the launcher, --game wwfmaniaw):
-the fighting view fills a widescreen display (about 16:9); menus and the other
-screens stay 4:3. Same wwfmania.zip, rev 1.30 needed. The app changes 18 bytes
-of your program ROMs in memory when it loads (the WIDESCREEN=1 build of the
-source); your files are not modified.
+in a fight the game draws a 640 x 302 screen instead of 400 x 254 (more of the
+arena on both sides and more crowd above) and fills a 16:9 display; menus and
+the other screens stay 4:3. Same wwfmania.zip, rev 1.30 needed. The app
+changes 95 bytes of your program ROMs in memory when it loads (the
+widescreen build of the source, tools/wwf/build_wwf.sh --widescreen) and
+emulates a bigger video memory than the arcade board had; your files are not
+modified.
 
 WWF controls: punch, block, power punch (buttons 1-3), kick and power kick
 (buttons 4-5). Two players.
