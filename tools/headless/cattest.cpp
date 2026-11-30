@@ -3,8 +3,10 @@
 #include "cheats.h"
 #include "recomp/rc_abi.h"
 #include "cpu/tms34010/tms34010.h"
+#include <algorithm>
 #include <cstdio>
 #include <chrono>
+#include <vector>
 #include <dlfcn.h>
 int main(int argc, char **argv)
 {
@@ -74,7 +76,32 @@ int main(int argc, char **argv)
 					if (*e != ',') break;
 					q = e + 1;
 				}
+			// FRAMETIME=1: per-frame emulation time statistics at the end
+			static std::vector<double> ftimes;
+			auto tf0 = std::chrono::steady_clock::now();
 			m->run_frame();
+			if (getenv("FRAMETIME")) ftimes.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tf0).count());
+			if (getenv("FRAMETIME") && f == frames && !ftimes.empty())
+			{
+				std::vector<double> s = ftimes; std::sort(s.begin(), s.end());
+				auto pct = [&](double p) { return s[size_t(p * (s.size() - 1))]; };
+				int over = 0; for (double t : ftimes) over += t > 1000.0 / 54.7;
+				size_t worst = size_t(std::max_element(ftimes.begin(), ftimes.end()) - ftimes.begin()) + 1;
+				printf("frame time ms: p50 %.2f p90 %.2f p99 %.2f p99.9 %.2f max %.2f (frame %zu); frames over the 18.3 ms budget: %d of %zu\n",
+				       pct(0.5), pct(0.9), pct(0.99), pct(0.999), s.back(), worst, over, ftimes.size());
+				// FRAMETIME=<ms>: also list the frames slower than that, as runs of frames
+				if (double lim = atof(getenv("FRAMETIME")); lim > 1)
+				{
+					printf("frames over %.1f ms:", lim);
+					for (size_t i = 0; i < ftimes.size(); i++)
+						if (ftimes[i] > lim && (i == 0 || ftimes[i - 1] <= lim))
+						{
+							size_t j = i; while (j + 1 < ftimes.size() && ftimes[j + 1] > lim) j++;
+							printf(" %zu-%zu", i + 1, j + 1);
+						}
+					printf("\n");
+				}
+			}
 			if (f == stf) { auto *c = m->soundcpu(); printf("SND trace pos=%u:", c->m_trace_pos); if (getenv("SFIRST")) { for (u32 i = 0; i < c->m_trace_pos && i < 4096; i++) printf(" %x", str[i]); } else for (int i = 300; i > 0; i--) printf(" %x", str[(c->m_trace_pos - i) & 4095]); printf("\n"); }
 			if (m->maincpu() && m->maincpu()->m_trace && !dumped && m->pc() < 0xff800000)
 			{

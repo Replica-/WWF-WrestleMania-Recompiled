@@ -782,6 +782,41 @@ bool app::game_step()
 	return ran;
 }
 
+// Wait until time t (seconds, performance counter). A plain sleep lands up to a timer tick late
+// (15.6 ms on Windows without timeBeginPeriod, ~1 ms with it), which makes a ~54.7 Hz game
+// alternate between short and long frames. Sleep until ~2 ms before t, then yield until t:
+// frames land within about 0.2 ms (tools/headless/pacetest.cpp measures the variants).
+static void pace_wait(double t)
+{
+	auto now = [] { return double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency()); };
+	double wait = t - now();
+	if (wait > 0.002) std::this_thread::sleep_for(std::chrono::duration<double>(wait - 0.002));
+	while (now() < t) std::this_thread::yield();
+}
+
+// NBA_FRAME_STATS=1: every 300 game frames, print to stderr the frame rate, the spread of the
+// intervals between frames, and the time spent emulating and presenting a frame
+void app::frame_stats(double t_start, double t_emu)
+{
+	static const bool on = getenv("NBA_FRAME_STATS") != nullptr;
+	if (!on) return;
+	static std::vector<double> gaps, emu, pres;
+	static double last = 0;
+	double t_end = double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency());
+	if (last > 0) gaps.push_back((t_start - last) * 1000.0);
+	last = t_start;
+	emu.push_back((t_emu - t_start) * 1000.0);
+	pres.push_back((t_end - t_emu) * 1000.0);
+	if (gaps.size() < 300) return;
+	auto pct = [](std::vector<double> v, double p) { std::sort(v.begin(), v.end()); return v[size_t(p * (v.size() - 1))]; };
+	double sum = 0; for (double g : gaps) sum += g;
+	int late = 0; for (double g : gaps) late += g > 1000.0 / m_mach->refresh_hz() * 1.5;
+	std::fprintf(stderr, "frames: %.2f fps (target %.2f) | interval ms p1 %.1f p50 %.1f p99 %.1f max %.1f, %d of %zu over 1.5x | emulate p50 %.2f p99 %.2f | present p50 %.2f p99 %.2f\n",
+		1000.0 * gaps.size() / sum, m_mach->refresh_hz(), pct(gaps, 0.01), pct(gaps, 0.5), pct(gaps, 0.99), pct(gaps, 1.0), late, gaps.size(),
+		pct(emu, 0.5), pct(emu, 0.99), pct(pres, 0.5), pct(pres, 0.99));
+	gaps.clear(); emu.clear(); pres.clear();
+}
+
 // ---------------------------------------------------------------------------
 // main loop
 // ---------------------------------------------------------------------------
@@ -822,12 +857,14 @@ void app::frame()
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 			return;
 		}
+		double t_emu = double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency());
 		if (ran || m_menu_open)
 		{
 			const ui_canvas *ui = nullptr;
 			if (show_ui) { ui_draw(m_ui); ui = &m_ui; }
 			present(m_mach->frame(), m_mach->width(), m_mach->height(), ui);
 		}
+		if (ran) frame_stats(now, t_emu);
 		// pace to the game's own refresh rate (~54.7 Hz on these boards); menus at ~60 Hz
 		double hz = m_menu_open && !m_net_game ? 60.0 : m_mach->refresh_hz();
 		if (hz < 30 || hz > 120) hz = 60;
@@ -835,7 +872,7 @@ void app::frame()
 		m_next_frame += 1.0 / hz;
 		double wait = m_next_frame - double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency());
 		bool behind = m_net_game && m_net.buffered() > m_net.delay() + 1;
-		if (wait > 0 && !behind) std::this_thread::sleep_for(std::chrono::duration<double>(wait));
+		if (wait > 0 && !behind) pace_wait(m_next_frame);
 		else if (wait < -0.1) m_next_frame = now;
 		return;
 	}
@@ -847,7 +884,12 @@ void app::frame()
 int app::run()
 {
 	SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0)
+	// 1 ms system timer (Windows timeBeginPeriod) for even frame pacing; see pace_wait()
+	SDL_SetHint(SDL_HINT_TIMER_RESOLUTION, "1");
+	// a fullscreen game stays on screen when another window takes the focus (SDL would
+	// minimize it, and a minimized window can stall the loop in the buffer swap)
+	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0)
 	{
 		std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "NBA JAM Recomp", SDL_GetError(), nullptr);
