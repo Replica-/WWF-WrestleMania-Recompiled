@@ -53,12 +53,14 @@ comes from. To build them yourself, see "BUILDING FROM SOURCE".
 NBA JAM (1993) is the only game of the saga whose source code was never
 published: it cannot be built into data/ and always needs nbajam.zip.
 
-WWF WrestleMania rev 1.30 can also be built from its source code
-(https://github.com/Replica-/wwf-wrestlemania, tools/build.sh): the 18
-program and image ROMs it writes to build/roms/ are byte-identical to
-wwfmania.zip, so copying them into roms\ works too. The music and speech
-ROMs (wwf_music-spch_l1.u2-u5) are not in the source and always come from
-your romset.
+WWF WrestleMania rev 1.30 can also be built from Midway's source code: put
+the ZIP of https://github.com/historicalsource/wwf-wrestlemania ("Code ->
+Download ZIP") next to the program and, in Linux / SteamOS / WSL, run
+   tools/wwf/build_wwf.sh wwf-wrestlemania-main.zip --data data
+It writes data/wwfmania/ (add --widescreen for data/wwfmaniaw/) and the 18
+program and image ROMs to build/wwf/roms/, byte-identical to wwfmania.zip.
+The music and speech ROMs (wwf_music-spch_l1.u2-u5) are not in the source
+and always come from your romset in roms\.
 
 WWF WrestleMania Widescreen (second entry in the launcher, --game wwfmaniaw):
 the fighting view fills a widescreen display (about 16:9); menus and the other

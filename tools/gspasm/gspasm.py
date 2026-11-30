@@ -27,6 +27,14 @@ class AsmError(Exception):
     pass
 
 
+# --wwf: three more GSPA behaviours that the WWF WrestleMania source relies on (off for the NBA
+# games, whose builds are byte-identical without them):
+#   * stray ')' after a complete expression is ignored (MACROS.H FACETBL)
+#   * $isname()/$issym() look at the whole argument: "UPRCUT,T2" is not a name (BRET.ASM)
+#   * MOVI reads a 32-bit hex constant as signed for the 16-bit form (movi >ffffffdf,a8)
+WWF_QUIRKS = False
+
+
 # ---------------------------------------------------------------------------
 # relocatable values: num + sum(coeff * symbolic term)
 # term keys: ('sec', objid, secname) or ('ext', name)
@@ -141,6 +149,9 @@ class ExprParser:
 
     def parse(self):
         v = self.binop(0)
+        if WWF_QUIRKS:
+            while self.i < len(self.toks) and self.toks[self.i][1] == ')':
+                self.i += 1
         if self.i != len(self.toks):
             raise AsmError('junk in expression %r' % self.text)
         return v
@@ -310,6 +321,8 @@ class ExprParser:
             except Exception:
                 return Val(0)
         if name in ('$isname', '$issym'):
+            if WWF_QUIRKS:
+                a0s = ','.join(sargs).strip('"')
             return Val(1 if re.fullmatch(r'[A-Za-z_.$][A-Za-z0-9_.$]*', a0s) else 0)
         if name == '$firstch':
             return Val(ord(a0s[0]) if a0s else 0)
@@ -1516,6 +1529,8 @@ class Assembler:
             if v.unknown or v.terms:
                 return 'L'
             x = v.num
+            if WWF_QUIRKS and M == 'MOVI':
+                x = s32(x & 0xffffffff)
             if M in ('CMPI', 'SUBI'):
                 ok = -32768 <= x <= 32767
             else:
@@ -1926,7 +1941,9 @@ if __name__ == '__main__':
     ap.add_argument('--ext', default='.ASM')
     ap.add_argument('--irw', action='append', default=[], help='IRW file to place into the program ROM')
     ap.add_argument('--asm', default='', help='comma list of modules assembled from .ASM even with --ext')
+    ap.add_argument('--wwf', action='store_true', help='GSPA behaviours the WWF WrestleMania source needs (see WWF_QUIRKS)')
     a = ap.parse_args()
+    WWF_QUIRKS = a.wwf
     defs = {}
     for d in a.D:
         k, _, v = d.partition('=')

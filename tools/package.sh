@@ -31,6 +31,10 @@ fi
 # building data/ from the source code (Linux / SteamOS / WSL)
 cp "$ROOT"/tools/{build_data.sh,build_roms.sh,lod_palbpp.py,fix_narrow.py,fix_pwrd.py,imgfile.py,irw2gfx.py,irw2gfx_wolf.py,emu2-ems.patch} "$P/tools/"
 cp "$ROOT/tools/gspasm/gspasm.py" "$P/tools/gspasm/"
+# WWF WrestleMania from historicalsource/wwf-wrestlemania (uses the bundled emu2)
+mkdir -p "$P/tools/wwf"
+cp "$ROOT"/tools/wwf/{build_wwf.sh,make_seq.py,widescreen.py,split_roms.py,verify_roms.py} "$P/tools/wwf/"
+chmod 755 "$P/tools/wwf/build_wwf.sh"
 cp "$ROOT/tools/emu2/README.txt" "$ROOT/tools/emu2/LICENSE" "$P/tools/emu2/"
 cp "$EMU2/emu2" "$P/tools/emu2/emu2"
 E2=$(basename "$EMU2")

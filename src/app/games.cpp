@@ -169,8 +169,8 @@ static const prog_version *wolf_version(rom_pool &p, const std::string &id)
 	return find_version(p, mht_versions);
 }
 
-// WWF WrestleMania widescreen: rev 1.30 rebuilt from source with WIDESCREEN=1
-// (github.com/Replica-/wwf-wrestlemania): the screen window SCRNST/SCRNEND (DISPLAY.EQU)
+// WWF WrestleMania widescreen: rev 1.30 rebuilt from source with tools/wwf/build_wwf.sh
+// --widescreen (edits: tools/wwf/widescreen.py): the screen window SCRNST/SCRNEND (DISPLAY.EQU)
 // becomes [0,-56]-[254,456], the whole 512 pixel page, instead of [0,-32]-[254,432], and
 // the getup meters (WRESTLE2.ASM ONSCR_X / OFFSCR_X) park and slide in 56 pixels further out.
 // These are all the bytes that build changes; the graphics are unchanged.

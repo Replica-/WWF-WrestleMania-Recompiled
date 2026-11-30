@@ -22,3 +22,5 @@ dist/NBAJamRecomp/NBAJamRecomp
 *.miss
 /rc_*
 tools/zig/
+# WWF source build: cached emu2 / LOAD2.EXE
+tools/wwf/cache/

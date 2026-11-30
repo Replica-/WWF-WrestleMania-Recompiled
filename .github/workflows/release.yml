@@ -134,11 +134,13 @@ jobs:
         run: |
           TAG=v$(date -u +%Y.%m.%d)
           cat > notes.md <<'EOF'
-          **NBA JAM Recomp** for Windows x64 and Linux x64 (SteamOS included), with **WWF WrestleMania**.
+          **WWF WrestleMania Recompiled** for Windows x64 and Linux x64 (SteamOS included): WWF WrestleMania
+          (also in widescreen) and the NBA JAM saga, on NBA JAM Recomp by Pocket_lucho.
 
-          No game data is included: copy your own MAME romsets (`nbajam.zip`, `nbajamte.zip`, `nbahangt.zip`, `nbamht.zip`, `wwfmania.zip`)
-          and/or the ZIPs of the public source repositories into `roms/`. See `LEEME.txt` / `README.txt` inside the package.
-          Then run `RECOMPILAR_RECOMPILE.bat` (Windows) or `build_recomp.sh` (Linux) once to recompile the games from your ROMs.
+          No game data is included: copy your own MAME romsets (`wwfmania.zip`; for the NBA games `nbajam.zip`, `nbajamte.zip`,
+          `nbahangt.zip`, `nbamht.zip`) and/or the ZIPs of the public source repositories into `roms/`. See `LEEME.txt` /
+          `README.txt` inside the package. Then run `RECOMPILAR_RECOMPILE.bat` (Windows) or `build_recomp.sh` (Linux) once to
+          recompile the games from your ROMs.
 
           - `NBAJamRecomp-windows-x64.zip` - Windows 10/11 64-bit
           - `NBAJamRecomp-linux-x64.tar.gz` - x86-64 Linux, glibc 2.35+ (SteamOS / Steam Deck, Ubuntu 22.04+...)
@@ -148,5 +150,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" pkg/* --clobber
           else
-            gh release create "$TAG" pkg/* --target "$GITHUB_SHA" --title "NBA JAM Recomp ${TAG#v}" --notes-file notes.md --latest
+            gh release create "$TAG" pkg/* --target "$GITHUB_SHA" --title "WWF WrestleMania Recompiled ${TAG#v}" --notes-file notes.md --latest
           fi

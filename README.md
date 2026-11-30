@@ -1,18 +1,20 @@
-# NBA JAM Recomp
+# WWF WrestleMania Recompiled
 
-*Castellano: [README.es.md](README.es.md)*
+**WWF WrestleMania** (Midway, 1995) as a native Windows / Linux (SteamOS) application, with a
+**widescreen mode**, the game's TMS34010 program **statically recompiled** from your own ROMs, and
+a byte-identical **rebuild from Midway's source code** (`tools/wwf/`).
 
-Midway's NBA JAM arcade saga, **rebuilt from its original source code** and played in one
-Windows / Linux (SteamOS) application with a launcher and pause menu, CRT shaders, widescreen
-modes, online play, cheats and **static recompilation** of each game's TMS34010 program.
+![WWF WrestleMania Widescreen](docs/wwf/wwf_widescreen_fight.png)
 
-Created by **Pocket_lucho** with **Claude** (Anthropic).
-If you want to support me, go to https://buymeacoffee.com/pocket_lucho
+This is a fork of **[NBA JAM Recomp](https://github.com/PocketLucho/NBA-JAM---Recompiled)** by
+**Pocket_lucho** (created with Claude), which brought the NBA JAM saga to the same app. WWF
+WrestleMania runs on the same Wolf Unit board as NBA Hangtime, so everything below about the app
+(launcher, shaders, netplay, recompilation) applies to it, and the NBA games still work too.
+If you want to support the original author: https://buymeacoffee.com/pocket_lucho
 
-> **This fork adds WWF WrestleMania (Midway, 1995)**, which runs on the same Wolf Unit board
-> as NBA Hangtime: the game, its 5-button controls, the board's I/O shuffling, and one-click
-> static recompilation from your own `wwfmania.zip`. See [WWF WrestleMania](#wwf-wrestlemania)
-> below. Everything else is [PocketLucho/NBA-JAM---Recompiled](https://github.com/PocketLucho/NBA-JAM---Recompiled).
+* **WWF WrestleMania:** see [WWF WrestleMania](#wwf-wrestlemania): the game, its 5-button
+  controls, widescreen, one-click recompilation from `wwfmania.zip`, and building it from source.
+* *Castellano (NBA JAM Recomp): [README.es.md](README.es.md)*
 
 | Game | Board | Status |
 |---|---|---|
@@ -21,12 +23,12 @@ If you want to support me, go to https://buymeacoffee.com/pocket_lucho
 | NBA JAM T.E. Special Edition, rev 5.02 (Asure, 2025) | T-Unit | **built from source: program byte-identical** |
 | NBA Hangtime, L1.3 / L1.1 | Wolf Unit | runs from the ROMs |
 | NBA Maximum Hangtime, 1.3 | Wolf Unit | **built from source: program byte-identical** (1.03 from MAME also runs) |
-| WWF WrestleMania, rev 1.30 / 1.20 | Wolf Unit | runs from the MAME romset `wwfmania.zip`; rev 1.30 also **built from source: all 18 program and image ROMs byte-identical** ([Replica-/wwf-wrestlemania](https://github.com/Replica-/wwf-wrestlemania), `tools/build.sh`) |
+| WWF WrestleMania, rev 1.30 / 1.20 | Wolf Unit | runs from the MAME romset `wwfmania.zip`; rev 1.30 also **built from source: all 18 program and image ROMs byte-identical** (`tools/wwf/build_wwf.sh`) |
 
 ## Download
 
-Windows x64 and Linux x64 (SteamOS included) packages: **[Releases](https://github.com/Replica-/NBA-JAM---Recompiled/releases/latest)**
-(this fork, with WWF WrestleMania; the original project's are
+Windows x64 and Linux x64 (SteamOS included) packages: **[Releases](https://github.com/Replica-/WWF-WrestleMania-Recompiled/releases/latest)**
+(with WWF WrestleMania; the original NBA JAM Recomp's are
 [here](https://github.com/PocketLucho/NBA-JAM---Recompiled/releases/latest)).
 GitHub Actions builds them from this repository on every push to `main`. Unpack, copy your ROMs
 into `roms/` (see below) and run `NBAJamRecomp`.
@@ -131,12 +133,12 @@ recompile script builds `recomp\wwfmaniaw.dll` for it alongside the normal one.
 
 How it works:
 
-* **Game side:** the game itself is told to draw the full page. That is the `WIDESCREEN=1` build
-  of [Replica-/wwf-wrestlemania](https://github.com/Replica-/wwf-wrestlemania), which changes the
-  screen clip window and moves the getup meters 56 pixels further out. Compared with rev 1.30
-  that is 18 bytes of program, so the app applies them to your own ROMs on load
-  (`wwf_wide_patch` in `games.cpp`, checked byte for byte against the source build). No ROM data
-  is distributed, and the graphics are unchanged.
+* **Game side:** the game itself is told to draw the full page. That is the widescreen build
+  of the source (`tools/wwf/build_wwf.sh --widescreen`, edits in `tools/wwf/widescreen.py`),
+  which changes the screen clip window and moves the getup meters 56 pixels further out.
+  Compared with rev 1.30 that is 18 bytes of program, so the app applies them to your own ROMs
+  on load (`wwf_wide_patch` in `games.cpp`, checked byte for byte against the source build). No
+  ROM data is distributed, and the graphics are unchanged.
 * **Emulator side:** the Wolf Unit keeps each scanline's full 512-pixel video RAM row
   (`set_wide_capture` in `midway_video`). The frame is 512 wide, and all 512 columns are shown
   while `GAMSTATE` (RAM `0x010F27E0`) is `INGAME`, the fight itself. The get-ready states also
@@ -189,12 +191,46 @@ a match) with picture, RAM and PC identical to the interpreter on every frame.
 
 ### Building WWF from source
 
-The WWF source is in [Replica-/wwf-wrestlemania](https://github.com/Replica-/wwf-wrestlemania),
-which rebuilds rev 1.30 with this project's `gspasm` (three GSPA compatibility fixes) and
-Midway's `LOAD2.EXE` under emu2: `tools/build.sh` (Linux or WSL). All 18 program and image ROMs it
-writes to `build/roms/` are byte-identical to `wwfmania.zip`, so they can go straight into
-`roms/` (files are matched by CRC32). The music and speech ROMs (`wwf_music-spch_l1.u2`-`u5`) are
-not in the source and always come from your romset.
+Midway's source is the public [historicalsource/wwf-wrestlemania](https://github.com/historicalsource/wwf-wrestlemania)
+repository. `tools/wwf/build_wwf.sh` rebuilds rev 1.30 from it, either a checkout or its
+"Code → Download ZIP". It runs on Linux, SteamOS or WSL and needs bash and python3, plus git, gcc,
+make and curl the first time:
+
+```sh
+tools/wwf/build_wwf.sh wwf-wrestlemania-main.zip                     # -> build/wwf/roms/
+tools/wwf/build_wwf.sh wwf-wrestlemania-main.zip --data dist/NBAJamRecomp/data
+tools/wwf/build_wwf.sh wwf-wrestlemania-main.zip --widescreen         # -> build/wwf-wide/roms/
+python3 tools/wwf/verify_roms.py wwfmania.zip build/wwf/roms          # 18 of 18 chips identical
+```
+
+All 18 program and image ROMs it writes are byte-identical to `wwfmania.zip`, so they can go
+straight into `roms/` (files are matched by CRC32). With `--data`, it writes `data/wwfmania/`
+(`data/wwfmaniaw/` with `--widescreen`), which the app uses when the ROMs are not in `roms/`.
+The music and speech ROMs (`wwf_music-spch_l1.u2`-`u5`) are not in the source and always come
+from your romset. Both routes, ROMs and `data/`, give the same frames, RAM and PC in the app.
+
+How it works:
+
+1. **Art.** Midway's `LOAD2.EXE` (03/14/95, from the public NBA Hangtime source dump) runs under
+   emu2 over `IMG/MAIN.LOD`, the eight wrestler `.LOD` files and `IMG/MISC.LOD`, in the order of
+   `LD.BAT`'s "build everything". The palettes and background tables it writes are identical to
+   the copies in the source.
+2. **Animation tables.** The per-wrestler `.SEQ` files came from a WWF-only tool (`wwfld`) that is
+   not in the source. `tools/wwf/make_seq.py` recreates them from `*IMG.H` and the `.LOD` frame
+   lists. Entry *n* of sequence `LABEL` points at image `LABELnn`, which the code reaches as
+   `LABEL+FRn` (`ANIM.EQU`).
+3. **Assemble and link** `WRESTLE.CMD` with `gspasm --wwf`, which adds three GSPA behaviours WWF
+   relies on (they are off for the NBA games):
+   * a stray `)` after an expression is ignored (`FACETBL` in `MACROS.H`);
+   * `$isname()` looks at its whole argument, so `UPRCUT,T2`, a typo in `BRET.ASM`, is not a name;
+   * `MOVI` reads a 32-bit hex constant as signed when choosing the 16-bit form
+     (`movi >ffffffdf,a8`).
+4. **Graphics.** `irw2gfx_wolf.py --fill ff` lays the art into the two 8 MB banks, with unused
+   space `FF` as on erased EPROMs. `tools/wwf/split_roms.py` then makes the chip files.
+
+**Release fixup:** the art was edited after rev 1.30 shipped. In `IMG/DNKBALL.IMG`, image
+`BALLD05A` (Doink's ball, a cut feature) has its anchor Y at 68, while the released ROM has 33.
+The build restores 33; `RELEASE_FIXUPS=0` keeps the art as published.
 
 ## Repository layout
 
@@ -206,7 +242,8 @@ not in the source and always come from your romset.
 | `src/app` | SDL2 application: launcher and pause menu (`menu.cpp`, `ui_draw.cpp`), game loop, ROM loading, shaders, netplay, cheats |
 | `src/recomp` | interface between the TMS34010 core and the recompiled modules |
 | `tools/gspasm` | assembler/linker compatible with TI GSPA/GSPLNK, written for this project |
-| `tools/build_roms.sh` | rebuilds the games from the source repositories |
+| `tools/build_roms.sh` | rebuilds the NBA games from the source repositories |
+| `tools/wwf` | WWF WrestleMania from source: `build_wwf.sh`, `make_seq.py`, `widescreen.py`, `split_roms.py`, `verify_roms.py` |
 | `tools/lod_palbpp.py`, `fix_narrow.py`, `fix_pwrd.py` | make the 1995 LOAD2 output match the 1994 tools (see below) |
 | `tools/irw2gfx*.py`, `imgfile.py` | LOAD2 image file helpers |
 | `tools/emu2-ems.patch` | EMS support for [emu2](https://github.com/dmsc/emu2), needed by LOAD2.EXE |

@@ -53,12 +53,14 @@ datos. Si quieres compilarlas tu mismo, mira "COMPILAR DESDE LA FUENTE".
 NBA JAM (1993) es el unico juego de la saga cuyo codigo fuente no se ha
 publicado: no se puede crear en data/ y siempre necesita nbajam.zip.
 
-WWF WrestleMania rev 1.30 tambien se puede compilar desde su codigo fuente
-(https://github.com/Replica-/wwf-wrestlemania, tools/build.sh): las 18 ROMs
-de programa e imagen que deja en build/roms/ son identicas byte a byte a las
-de wwfmania.zip, asi que tambien vale copiarlas a roms\. Las ROMs de musica y
-voces (wwf_music-spch_l1.u2-u5) no estan en la fuente y siempre salen de tu
-romset.
+WWF WrestleMania rev 1.30 tambien se puede compilar desde el codigo fuente de
+Midway: pon el ZIP de https://github.com/historicalsource/wwf-wrestlemania
+("Code -> Download ZIP") junto al programa y, en Linux / SteamOS / WSL, ejecuta
+   tools/wwf/build_wwf.sh wwf-wrestlemania-main.zip --data data
+Crea data/wwfmania/ (con --widescreen, data/wwfmaniaw/) y deja las 18 ROMs de
+programa e imagen en build/wwf/roms/, identicas byte a byte a wwfmania.zip.
+Las ROMs de musica y voces (wwf_music-spch_l1.u2-u5) no estan en la fuente y
+siempre salen de tu romset en roms\.
 
 WWF WrestleMania Widescreen (segunda entrada del lanzador, --game wwfmaniaw):
 los combates llenan una pantalla panoramica (casi 16:9); los menus y las demas
