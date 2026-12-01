@@ -1,4 +1,4 @@
-// games.h - the NBA JAM saga catalogue and machine construction
+// games.h - the game list (WWF WrestleMania, original and widescreen) and machine construction
 #pragma once
 #include "machine.h"
 #include "romload.h"
@@ -12,15 +12,15 @@ struct game_info
 	const char *title;
 	const char *subtitle;    // Spanish
 	const char *subtitle_en; // English
-	const char *hardware;    // "T-Unit" / "Wolf Unit"
+	const char *hardware;    // "Wolf Unit"
 	bool from_source;        // our build from the original source code is identical to this ROM
 };
 
 const std::vector<game_info> &game_list();
 
-// Games are loaded from the user's own ROM files (MAME romsets or the ZIPs of the public
-// source repositories, put in roms/ and found by CRC32); if they are not there, from
-// data/<id>/ when the user has built the game from source with tools/build_roms.sh.
+// Games are loaded from the user's own ROM files (the MAME romset wwfmania, put in roms/ and
+// found by CRC32); if they are not there, from data/<id>/ when the user has built the game
+// from source with tools/wwf/build_wwf.sh --data.
 // No game data ships with the program.
 class game_catalog
 {

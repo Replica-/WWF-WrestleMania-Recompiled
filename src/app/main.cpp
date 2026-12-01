@@ -1,7 +1,7 @@
-// main.cpp - NBA JAM Recomp: one application for Midway's NBA JAM arcade saga (NBA JAM,
-// Tournament Edition, T.E. Special Edition, NBA Hangtime, Maximum Hangtime). SDL2 video /
-// audio / input, the game loop, configuration, per-game NVRAM and the statically recompiled
-// program modules. The menus are in menu.cpp.
+// main.cpp - WWF WrestleMania Recompiled: Midway's WWF WrestleMania (1995) arcade game, in
+// its original form and in widescreen. SDL2 video / audio / input, the game loop,
+// configuration, NVRAM and the statically recompiled program modules. The menus are in
+// menu.cpp.
 #include "app.h"
 #include "recomp/rc_abi.h"
 #include "cpu/tms34010/tms34010.h"
@@ -19,25 +19,30 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
 #include <set>
 #include <sstream>
+#include <filesystem>
 #include <thread>
-#ifndef _WIN32
+#ifdef _WIN32
+#include <windows.h>
+#include <shellapi.h>
+#else
 #include <unistd.h>
 #endif
 
 // ---------------------------------------------------------------------------
-// configuration (nbajam_recomp.ini next to the executable)
+// configuration (wwf_recomp.ini next to the executable)
 // ---------------------------------------------------------------------------
-static const char *kActKeys[ACT_COUNT] = { "up", "down", "left", "right", "shoot", "pass", "turbo", "b4", "b5", "start", "coin" };
+static const char *kActKeys[ACT_COUNT] = { "up", "down", "left", "right", "punch", "block", "power_punch", "kick", "power_kick", "start", "coin" };
 
 void config::reset_keys()
 {
 	static const SDL_Scancode def[4][ACT_COUNT] = {
-		// up down left right / shoot pass turbo / b4 b5 / start coin
+		// up down left right / punch block power punch / kick power kick / start coin
 		// P1: WASD + the Ins/Home/PgUp, Del/End/PgDn block laid out like the WWF panel:
 		//     Ins punch, Home block, PgUp power punch; Del kick, PgDn power kick; End coin
 		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_INSERT, SDL_SCANCODE_HOME, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_DELETE, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_1, SDL_SCANCODE_END },
@@ -51,7 +56,7 @@ void config::reset_keys()
 
 void config::reset_pad()
 {
-	// A shoot, B pass, X / RT turbo; Y and RB are WWF's kick and power kick
+	// A punch, B block, X / RT power punch, Y kick, RB power kick
 	static const int def[ACT_COUNT][2] = {
 		{ SDL_CONTROLLER_BUTTON_DPAD_UP, PAD_NONE }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, PAD_NONE },
 		{ SDL_CONTROLLER_BUTTON_DPAD_LEFT, PAD_NONE }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, PAD_NONE },
@@ -64,13 +69,9 @@ void config::reset_pad()
 
 const char *action_name(int a)
 {
-	static const char *es[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Tiro / tapon", "Pase / robo", "Turbo", "Boton 4 (WWF: patada)", "Boton 5 (WWF: patada fuerte)", "Start", "Moneda" };
-	static const char *en[ACT_COUNT] = { "Up", "Down", "Left", "Right", "Shoot / block", "Pass / steal", "Turbo", "Button 4 (WWF: kick)", "Button 5 (WWF: power kick)", "Start", "Coin" };
-	// WWF WrestleMania: punch, block, power punch, kick, power kick
-	static const char *wes[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Punetazo", "Bloqueo", "Punetazo fuerte", "Patada", "Patada fuerte", "Start", "Moneda" };
-	static const char *wen[ACT_COUNT] = { "Up", "Down", "Left", "Right", "Punch", "Block", "Power punch", "Kick", "Power kick", "Start", "Coin" };
+	static const char *es[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Punetazo", "Bloqueo", "Punetazo fuerte", "Patada", "Patada fuerte", "Start", "Moneda" };
+	static const char *en[ACT_COUNT] = { "Up", "Down", "Left", "Right", "Punch", "Block", "Power punch", "Kick", "Power kick", "Start", "Coin" };
 	a = std::clamp(a, 0, ACT_COUNT - 1);
-	if (g_wwf_buttons) return g_lang_en ? wen[a] : wes[a];
 	return g_lang_en ? en[a] : es[a];
 }
 
@@ -145,7 +146,7 @@ static std::string trim(std::string s)
 static void save_config(const std::string &path, config &c)
 {
 	std::ofstream f(path);
-	f << "# NBA JAM Recomp - configuration / configuracion (also from the menu: Esc / Back+Start)\n[general]\n"
+	f << "# WWF WrestleMania Recompiled - configuration / configuracion (also from the menu: Esc / Back+Start)\n[general]\n"
 	     "# language: es = castellano, en = English, auto\nlanguage="
 	  << (c.lang == 1 ? "en" : c.lang == 0 ? "es" : "auto")
 	  << "\n# extra folder with ROMs (roms/ next to the program is always searched)\nrom_dir=" << c.rom_dir
@@ -155,16 +156,14 @@ static void save_config(const std::string &path, config &c)
 	  << "\nscanline_strength=" << c.scan_strength << "\n# opengl=0 usa el renderizador SDL basico (sin shaders)\nopengl=" << c.use_opengl
 	  << "\n\n[audio]\nvolume=" << c.volume
 	  << "\n\n[red]\nport=" << c.net_port << "\ninput_delay=" << c.net_delay << "\nlast_host=" << c.net_host
-	  << "\n\n[dips]\nfree_play=" << c.dips.free_play << "\nfour_players=" << c.dips.four_players
-	  << "\n# country: 0 USA, 1 French, 2 German\ncountry=" << c.dips.country << "\nvideo_clips=" << c.dips.video_clips
-	  << "\n\n[cheats]\n";
-	for (auto &[g, ids] : c.cheats) if (!ids.empty()) f << "cheats_" << g << "=" << ids << "\n";
+	  << "\n\n[dips]\nfree_play=" << c.dips.free_play
+	  << "\n# country: 0 USA, 1 French, 2 German\ncountry=" << c.dips.country << "\n";
 	f << "\n[pad]\n# shared by every pad: SDL button names (A B X Y LB RB LT RT Back Start L3 R3 Guide...) or numbers\n";
 	for (int i = 0; i < ACT_COUNT; i++)
 		f << "pad_" << kActKeys[i] << "=" << c.pad[i][0] << "," << c.pad[i][1] << "\n";
 	f << "# menu: 0 Back+Start, 1 Guide, 2 L3+R3   shader: 0 none, 1 R3, 2 L3, 3 Back+RB, 4 Back+LB\nhotkey_menu=" << c.hk_menu
 	  << "\nhotkey_shader=" << c.hk_shader << "\n\n[keys]\n# nombres de tecla SDL (https://wiki.libsdl.org/SDL2/SDL_Scancode)\n";
-	for (int p = 0; p < 4; p++)
+	for (int p = 0; p < PLAYERS; p++)
 		for (int i = 0; i < ACT_COUNT; i++)
 			f << "p" << (p + 1) << "_" << kActKeys[i] << "=" << SDL_GetScancodeName(c.keys[p][i]) << "\n";
 }
@@ -196,12 +195,9 @@ static void load_config(const std::string &path, config &c)
 		else if (k == "last_host") c.net_host = v;
 		else if (k == "volume") c.volume = std::clamp(float(atof(v.c_str())), 0.0f, 1.0f);
 		else if (k == "free_play") c.dips.free_play = iv != 0;
-		else if (k == "four_players") c.dips.four_players = iv != 0;
-		else if (k == "video_clips") c.dips.video_clips = iv != 0;
 		else if (k == "country") c.dips.country = std::clamp(iv, 0, 2);
 		else if (k == "hotkey_menu") c.hk_menu = std::clamp(iv, 0, HKM_COUNT - 1);
 		else if (k == "hotkey_shader") c.hk_shader = std::clamp(iv, 0, HKS_COUNT - 1);
-		else if (k.rfind("cheats_", 0) == 0) c.cheats[k.substr(7)] = v;
 		else if (k.rfind("pad_", 0) == 0)
 		{
 			for (int i = 0; i < ACT_COUNT; i++)
@@ -215,7 +211,7 @@ static void load_config(const std::string &path, config &c)
 		else if (k.size() > 3 && k[0] == 'p' && k[2] == '_')
 		{
 			int p = k[1] - '1';
-			if (p < 0 || p > 3) continue;
+			if (p < 0 || p >= PLAYERS) continue;
 			for (int i = 0; i < ACT_COUNT; i++)
 				if (k.substr(3) == kActKeys[i])
 				{
@@ -297,6 +293,38 @@ void app::refresh_availability()
 	}
 }
 
+// the release's recompile script (RECOMPILAR_RECOMPILE.bat / build_recomp.sh) in its own console
+void app::run_recompile()
+{
+#ifdef _WIN32
+	std::string bat = path_join(m_base, "RECOMPILAR_RECOMPILE.bat");
+	if (!file_exists(bat)) { message(tr("No se encuentra RECOMPILAR_RECOMPILE.bat junto al programa", "RECOMPILAR_RECOMPILE.bat is not next to the program"), 5000); return; }
+	HINSTANCE r = ShellExecuteA(nullptr, "open", bat.c_str(), nullptr, m_base.c_str(), SW_SHOWNORMAL);
+	bool ok = reinterpret_cast<intptr_t>(r) > 32;
+#else
+	std::string sh = path_join(m_base, "build_recomp.sh");
+	if (!file_exists(sh)) { message(tr("No se encuentra build_recomp.sh junto al programa", "build_recomp.sh is not next to the program"), 5000); return; }
+	std::string q = "'" + m_base + "'";
+	std::string cmd = "cd " + q + " && (x-terminal-emulator -e ./build_recomp.sh || konsole -e ./build_recomp.sh || "
+	                  "gnome-terminal -- ./build_recomp.sh || xterm -e ./build_recomp.sh) >/dev/null 2>&1 &";
+	bool ok = std::system(cmd.c_str()) == 0;
+#endif
+	message(ok ? tr("Recompilando en otra ventana. Cuando acabe, vuelve aqui.", "Recompiling in another window. Come back here when it is done.")
+	           : tr("No se pudo abrir el recompilador", "Could not start the recompiler"), 6000);
+}
+
+void app::open_rom_folder()
+{
+	std::string dir = path_join(m_base, "roms");
+	std::error_code ec;
+	std::filesystem::create_directories(dir, ec);
+#ifdef _WIN32
+	ShellExecuteA(nullptr, "open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#else
+	SDL_OpenURL(("file://" + dir).c_str());
+#endif
+}
+
 void app::set_language(int lang)
 {
 	m_cfg.lang = lang;
@@ -334,7 +362,7 @@ void app::open_window()
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
 		SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-		m_win = SDL_CreateWindow("NBA JAM Recomp", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
+		m_win = SDL_CreateWindow("WWF WrestleMania Recompiled", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
 			SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI | fs);
 		std::string err;
 		if (m_win && m_gl.init(m_win, err)) return;
@@ -343,7 +371,7 @@ void app::open_window()
 		message(tr("OpenGL no disponible: sin shaders (", "OpenGL not available: no shaders (") + err.substr(0, 60) + ")", 8000);
 		SDL_Log("OpenGL: %s", err.c_str());
 	}
-	m_win = SDL_CreateWindow("NBA JAM Recomp", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_RESIZABLE | fs);
+	m_win = SDL_CreateWindow("WWF WrestleMania Recompiled", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, SDL_WINDOW_RESIZABLE | fs);
 	m_ren = SDL_CreateRenderer(m_win, -1, SDL_RENDERER_ACCELERATED);
 	if (!m_ren) m_ren = SDL_CreateRenderer(m_win, -1, SDL_RENDERER_SOFTWARE);
 }
@@ -367,7 +395,7 @@ void app::fit_params(int ww, int wh, bool &integer, float &aspect) const
 // the game picture (with the shader) and the menu layer on top; either may be missing
 void app::present(const u32 *px, int w, int h, const ui_canvas *ui)
 {
-	if (m_shot && ui && getenv("NBA_SHOT_UI")) save_screenshot(ui->px.data(), ui->w, ui->h);   // tests: the menu layer
+	if (m_shot && ui && getenv("WWF_SHOT_UI")) save_screenshot(ui->px.data(), ui->w, ui->h);   // tests: the menu layer
 	else if (m_shot && px) save_screenshot(px, w, h);
 	else if (m_shot && ui) save_screenshot(ui->px.data(), ui->w, ui->h);
 	// no mouse pointer over a fullscreen game (it comes back with the menus)
@@ -479,6 +507,9 @@ void app::poll_events()
 		switch (e.type)
 		{
 			case SDL_QUIT: m_quit = true; break;
+			case SDL_WINDOWEVENT:
+				if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED && m_screen == screen::setup) refresh_availability();
+				break;
 			case SDL_CONTROLLERDEVICEADDED:
 				if (SDL_GameController *c = SDL_GameControllerOpen(e.cdevice.which)) m_pads.push_back(c);
 				break;
@@ -620,7 +651,7 @@ cabinet_inputs app::gather_inputs()
 	cabinet_inputs in{};
 	if (m_menu_open) return in;          // the menu has the controls
 	const Uint8 *ks = SDL_GetKeyboardState(nullptr);
-	for (int p = 0; p < 4; p++)
+	for (int p = 0; p < PLAYERS; p++)
 	{
 		bool v[ACT_COUNT] = {};
 		for (int a = 0; a < ACT_COUNT; a++) v[a] = m_cfg.keys[p][a] != SDL_SCANCODE_UNKNOWN && ks[m_cfg.keys[p][a]];
@@ -636,8 +667,8 @@ cabinet_inputs app::gather_inputs()
 		}
 		auto &q = in.p[p];
 		q.up = v[ACT_UP]; q.down = v[ACT_DOWN]; q.left = v[ACT_LEFT]; q.right = v[ACT_RIGHT];
-		q.shoot = v[ACT_SHOOT]; q.pass = v[ACT_PASS]; q.turbo = v[ACT_TURBO];
-		q.b4 = v[ACT_B4]; q.b5 = v[ACT_B5];
+		q.punch = v[ACT_PUNCH]; q.block = v[ACT_BLOCK]; q.power_punch = v[ACT_POWER_PUNCH];
+		q.kick = v[ACT_KICK]; q.power_kick = v[ACT_POWER_KICK];
 		q.start = v[ACT_START]; q.coin = v[ACT_COIN];
 	}
 	in.test = m_test;
@@ -652,13 +683,12 @@ bool app::start_game(int index, bool net_client)
 {
 	const game_info &g = game_list()[size_t(index)];
 	std::string err;
-	SDL_SetWindowTitle(m_win, (std::string(tr("NBA JAM Recomp - cargando ", "NBA JAM Recomp - loading ")) + g.title + "...").c_str());
+	SDL_SetWindowTitle(m_win, (std::string(tr("Cargando ", "Loading ")) + g.title + "...").c_str());
 	m_mach = m_cat->create(g, err);
-	g_wwf_buttons = std::string(g.id).rfind("wwfmania", 0) == 0;   // wwfmania, wwfmaniaw
 	if (!m_mach)
 	{
 		message("Error: " + err, 5000);
-		SDL_SetWindowTitle(m_win, "NBA JAM Recomp");
+		SDL_SetWindowTitle(m_win, "WWF WrestleMania Recompiled");
 		return false;
 	}
 	m_version = m_cat->version_label(g);
@@ -675,11 +705,11 @@ bool app::start_game(int index, bool net_client)
 	m_menu_open = false;
 	m_screen = screen::game;
 	m_next_frame = 0;
-	SDL_SetWindowTitle(m_win, (std::string("NBA JAM Recomp - ") + g.title + (m_net_game ? tr("   [EN RED]", "   [ONLINE]") : "")).c_str());
+	SDL_SetWindowTitle(m_win, (std::string(g.title) + (m_net_game ? tr("   [EN RED]", "   [ONLINE]") : "")).c_str());
 	if (m_audio) SDL_ClearQueuedAudio(m_audio);
 	if (!m_net_game)
-		message(m_pads.empty() ? tr("Esc: menu (controles, video, trucos)", "Esc: menu (controls, video, cheats)")
-		                       : tr("Esc o Back+Start: menu (controles, video, trucos)", "Esc or Back+Start: menu (controls, video, cheats)"), 3500);
+		message(m_pads.empty() ? tr("Esc: menu (controles, video)", "Esc: menu (controls, video)")
+		                       : tr("Esc o Back+Start: menu (controles, video)", "Esc or Back+Start: menu (controls, video)"), 3500);
 	return true;
 }
 
@@ -702,7 +732,7 @@ void app::stop_game()
 	}
 	m_screen = screen::launcher;
 	if (m_audio) SDL_ClearQueuedAudio(m_audio);
-	SDL_SetWindowTitle(m_win, "NBA JAM Recomp");
+	SDL_SetWindowTitle(m_win, "WWF WrestleMania Recompiled");
 	save_config(m_cfgpath, m_cfg);
 }
 
@@ -762,8 +792,6 @@ bool app::game_step()
 	else if (!m_menu_open)
 	{
 		m_mach->set_inputs(gather_inputs());
-		for (auto *c : current_cheats())
-			if (c->kind == cheat_kind::hold && cheat_on(*c)) cheat_hold(*m_mach, *c);
 		m_mach->run_frame();
 		ran = true;
 	}
@@ -794,11 +822,11 @@ static void pace_wait(double t)
 	while (now() < t) std::this_thread::yield();
 }
 
-// NBA_FRAME_STATS=1: every 300 game frames, print to stderr the frame rate, the spread of the
+// WWF_FRAME_STATS=1: every 300 game frames, print to stderr the frame rate, the spread of the
 // intervals between frames, and the time spent emulating and presenting a frame
 void app::frame_stats(double t_start, double t_emu)
 {
-	static const bool on = getenv("NBA_FRAME_STATS") != nullptr;
+	static const bool on = getenv("WWF_FRAME_STATS") != nullptr;
 	if (!on) return;
 	static std::vector<double> gaps, emu, pres;
 	static double last = 0;
@@ -823,8 +851,8 @@ void app::frame_stats(double t_start, double t_emu)
 void app::frame()
 {
 	poll_events();
-	// NBA_UI_SCRIPT: automated menu walk for tests, e.g. "size1280x800,wait30,shot,down,ok,wait90,shot,quit"
-	if (static const char *script = getenv("NBA_UI_SCRIPT"); script)
+	// WWF_UI_SCRIPT: automated menu walk for tests, e.g. "size1280x800,wait30,shot,down,ok,wait90,shot,quit"
+	if (static const char *script = getenv("WWF_UI_SCRIPT"); script)
 	{
 		static std::vector<std::string> steps;
 		static size_t pos = 0;
@@ -892,17 +920,17 @@ int app::run()
 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0)
 	{
 		std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
-		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "NBA JAM Recomp", SDL_GetError(), nullptr);
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "WWF WrestleMania Recompiled", SDL_GetError(), nullptr);
 		return 1;
 	}
 	// no sound is not fatal (e.g. a system without a supported audio server)
 	if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) std::fprintf(stderr, "audio: %s\n", SDL_GetError());
-	std::fprintf(stderr, "NBA JAM Recomp %s - video: %s, audio: %s\n", app_version().c_str(), SDL_GetCurrentVideoDriver(),
+	std::fprintf(stderr, "WWF WrestleMania Recompiled %s - video: %s, audio: %s\n", app_version().c_str(), SDL_GetCurrentVideoDriver(),
 	             SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "none");
 	char *bp = SDL_GetBasePath();
 	m_base = bp ? bp : ".";
 	SDL_free(bp);
-	m_cfgpath = path_join(m_base, "nbajam_recomp.ini");
+	m_cfgpath = path_join(m_base, "wwf_recomp.ini");
 	load_config(m_cfgpath, m_cfg);
 	set_language(m_cfg.lang);
 
@@ -918,11 +946,14 @@ int app::run()
 	else std::fprintf(stderr, "audio device: %s\n", SDL_GetError());
 
 	refresh_availability();
-	// start on the first available game
-	for (size_t i = 0; i < m_avail.size(); i++) if (m_avail[i]) { m_sel = int(i); break; }
-	// --game <id> (e.g. a Steam launch option): straight into that game
-	for (size_t i = 0; i < game_list().size(); i++)
-		if (m_start_game == game_list()[i].id && m_avail[i]) { m_sel = int(i); start_game(int(i)); }
+	// straight into a game: --game <id> (e.g. a Steam launch option), else the widescreen game
+	// (the first in the list). Without its ROMs, the setup screen: where the ROMs go, the
+	// recompiler, the source build.
+	if (m_start_game.empty()) m_start_game = game_list()[0].id;
+	bool started = false;
+	for (size_t i = 0; i < game_list().size() && !started; i++)
+		if (m_start_game == game_list()[i].id && m_avail[i]) { m_sel = int(i); started = start_game(int(i)); }
+	if (!started) m_screen = screen::setup;
 
 	while (!m_quit) frame();
 
@@ -948,7 +979,7 @@ int main(int argc, char **argv)
 	if (!isatty(2))
 		if (char *bp = SDL_GetBasePath())
 		{
-			std::string log = std::string(bp) + "nbajam_recomp.log";
+			std::string log = std::string(bp) + "wwf_recomp.log";
 			SDL_free(bp);
 			if (std::freopen(log.c_str(), "w", stderr)) std::setvbuf(stderr, nullptr, _IOLBF, 0);
 		}
@@ -962,7 +993,7 @@ int main(int argc, char **argv)
 	}
 	catch (const std::exception &e)
 	{
-		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "NBA JAM Recomp", e.what(), nullptr);
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "WWF WrestleMania Recompiled", e.what(), nullptr);
 		return 1;
 	}
 }

@@ -1,11 +1,11 @@
-// wunit.h - Midway Wolf-unit (NBA Hangtime / Maximum Hangtime).
+// wunit.h - Midway Wolf-unit board as WWF WrestleMania uses it.
 // Memory map, I/O and serial PIC follow MAME midwunit.cpp / midwunit_m.cpp /
 // midwayic.cpp (BSD-3-Clause).
 #pragma once
 #include "machine.h"
 #include "midway_video.h"
 #include "dcs.h"
-#include "tunit.h"   // tms34010_cpu
+#include "tms34010_cpu.h"
 
 struct wunit_roms
 {
@@ -17,10 +17,10 @@ struct wunit_roms
 class wunit_machine : public arcade_machine, private mem_bus
 {
 public:
-	// wwf: WWF WrestleMania (I/O address shuffling, 5-button panel, its own DIP defaults)
-	// wide: WWF widescreen (program patched to draw a 640 x 302 screen into a bigger video
+	// WWF WrestleMania: I/O address shuffling, 5-button panel, its own DIP defaults.
+	// wide: widescreen (program patched to draw a 640 x 302 screen into a bigger video
 	// RAM than the board's): all of it is shown during a fight, the original 400 x 254 otherwise
-	explicit wunit_machine(wunit_roms roms, int pic_upper = 528, bool wwf = false, bool wide = false);
+	explicit wunit_machine(wunit_roms roms, bool wide = false);
 	~wunit_machine() override;
 
 	void reset() override;
@@ -52,8 +52,8 @@ public:
 	std::string attach_recomp(const rc_module *m) override;
 	bool recompiled() const override { return m_maincpu.recompiled() != nullptr; }
 	u64 interpreted_instructions() const override { return m_maincpu.rc_interpreted; }
-	bool cheat_read(u32 a, u16 &v) override;
-	bool cheat_write(u32 a, u16 data, u16 mask) override;
+	bool ram_read(u32 a, u16 &v) override;
+	bool ram_write(u32 a, u16 data, u16 mask) override;
 	cpu_device *soundcpu() override { return &m_dcs.cpu(); }
 
 private:
@@ -83,14 +83,13 @@ private:
 	std::vector<u16> m_palram;   // 0x8000 words
 	u32 m_pens[0x8000];
 	u16 m_iodata[8] = {};
-	u16 m_ports[4] = { 0xffff, 0xffff, 0x7f7d, 0xffff };  // IN0, IN1, DSW, IN2
+	u16 m_ports[4] = { 0xffff, 0xffff, 0x7ffd, 0xffff };  // IN0, IN1, DSW, IN2
 	int m_cmos_write_enable = 0;
 
 	u8 m_pic_data[16] = {};
 	u8 m_pic_buff = 0, m_pic_idx = 0, m_pic_status = 0;
-	int m_pic_upper;
+	static constexpr int PIC_UPPER = 528;   // serial PIC game number
 
-	bool m_wwf = false;
 	bool m_wide = false;
 	bool wide_full_now();         // WWF widescreen: is a match on (show all 512 columns)?
 	int m_ingame_frames = 0;

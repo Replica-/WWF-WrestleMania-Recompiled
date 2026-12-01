@@ -41,7 +41,7 @@ struct rc_module
 #ifdef __cplusplus
 extern "C" typedef const rc_module *(*rc_get_module_fn)(void);
 #endif
-#define RC_ENTRY_NAME "nbarc_get_module"
+#define RC_ENTRY_NAME "wwfrc_get_module"
 
 static inline uint64_t rc_fnv64(const uint8_t *p, size_t n)
 {

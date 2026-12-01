@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=NBA JAM Recomp - Recompilar / Recompile
+Name=WWF WrestleMania Recompiled - Recompilar / Recompile
 Exec=sh -c "cd \"$(dirname \"%k\")\" && ./build_recomp.sh"
 Terminal=true
 Icon=applications-development

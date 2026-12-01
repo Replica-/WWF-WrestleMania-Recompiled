@@ -1,8 +1,7 @@
-// app.h - NBA JAM Recomp application: configuration, input mapping, the game loop
+// app.h - WWF WrestleMania Recompiled application: configuration, input mapping, the game loop
 // (main.cpp) and the menus (menu.cpp).
 #pragma once
 #include "games.h"
-#include "cheats.h"
 #include "gl_present.h"
 #include "netplay.h"
 #include "ui_draw.h"
@@ -14,11 +13,10 @@
 #include <string>
 #include <vector>
 
-// arcade panel actions
-// (shoot / pass / turbo are buttons 1-3; B4 / B5 are WWF WrestleMania's kick and power kick)
-enum { ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_SHOOT, ACT_PASS, ACT_TURBO, ACT_B4, ACT_B5, ACT_START, ACT_COIN, ACT_COUNT };
-// which game's button names the controls page shows (set when a game starts)
-inline bool g_wwf_buttons = false;
+// arcade panel actions (the WWF WrestleMania panel)
+enum { ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_PUNCH, ACT_BLOCK, ACT_POWER_PUNCH, ACT_KICK, ACT_POWER_KICK, ACT_START, ACT_COIN, ACT_COUNT };
+// players with keys (the game is for two)
+constexpr int PLAYERS = 2;
 // pad inputs: SDL_GameControllerButton values, plus the triggers
 enum { PAD_NONE = -1, PAD_LT = 100, PAD_RT = 101 };
 // pad shortcuts
@@ -45,7 +43,6 @@ struct config
 	int pad[ACT_COUNT][2];        // two pad inputs per action, shared by every pad
 	int hk_menu = HKM_BACK_START;
 	int hk_shader = HKS_R3;
-	std::map<std::string, std::string> cheats;   // game id -> "id,id,..." of the cheats held on
 	config() { reset_keys(); reset_pad(); }
 	void reset_keys();
 	void reset_pad();
@@ -63,7 +60,7 @@ public:
 	std::string m_start_game;            // --game <id>
 
 	// ---- menu.cpp
-	enum class screen { launcher, settings, net, about, game };
+	enum class screen { setup, launcher, settings, net, about, game };
 	enum { UK_UP, UK_DOWN, UK_LEFT, UK_RIGHT, UK_OK, UK_BACK, UK_PREV, UK_NEXT, UK_NET };
 	void ui_key(int k);
 	void ui_draw(ui_canvas &c);
@@ -110,12 +107,18 @@ private:
 	// ---- menu.cpp
 	void draw_backdrop(ui_canvas &c, bool over_game);
 	void draw_launcher(ui_canvas &c);
+	void draw_title(ui_canvas &c, float x);
 	void draw_pages(ui_canvas &c);
 	void draw_net(ui_canvas &c);
 	void draw_about(ui_canvas &c);
 	void draw_toast(ui_canvas &c);
 	void draw_footer(ui_canvas &c, bool tabs);
 	void launcher_key(int k);
+	void setup_key(int k);
+	void draw_setup(ui_canvas &c);
+	std::vector<int> setup_items() const;
+	void run_recompile();                // starts the release's recompile script in a console
+	void open_rom_folder();
 	void pages_key(int k);
 	void net_key(int k);
 	struct row;
@@ -123,9 +126,6 @@ private:
 	std::vector<int> page_list() const;
 	void row_change(const row &r, int dir);
 	void row_activate(const row &r);
-	std::vector<const cheat_def *> current_cheats();
-	bool cheat_on(const cheat_def &c) const;
-	void set_cheat(const cheat_def &c, bool on);
 
 	std::string m_base, m_cfgpath;
 	config m_cfg;
@@ -143,6 +143,7 @@ private:
 	bool m_menu_open = false;             // pause menu over the running game
 	int m_cur_game = -1;
 	int m_sel = 0;                        // launcher: selected entry (games, then the other items)
+	int m_setup_row = 0;                  // setup screen: selected item
 	bool m_quit = false, m_test = false, m_shot = false;
 	std::string m_message;
 	u32 m_message_until = 0;

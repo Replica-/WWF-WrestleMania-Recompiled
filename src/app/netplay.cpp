@@ -41,15 +41,15 @@ u32 net_now_ms()
 // ---------------------------------------------------------------------------
 u16 net_pack_input(const cabinet_inputs::player &p)
 {
-	return u16(p.up | p.down << 1 | p.left << 2 | p.right << 3 | p.shoot << 4 | p.pass << 5 | p.turbo << 6 | p.start << 7 | p.coin << 8 |
-	           p.b4 << 9 | p.b5 << 10);
+	return u16(p.up | p.down << 1 | p.left << 2 | p.right << 3 | p.punch << 4 | p.block << 5 | p.power_punch << 6 | p.start << 7 | p.coin << 8 |
+	           p.kick << 9 | p.power_kick << 10);
 }
 
 void net_unpack_input(u16 v, cabinet_inputs::player &p)
 {
-	p.up = v & 1; p.down = v >> 1 & 1; p.left = v >> 2 & 1; p.right = v >> 3 & 1; p.shoot = v >> 4 & 1;
-	p.pass = v >> 5 & 1; p.turbo = v >> 6 & 1; p.start = v >> 7 & 1; p.coin = v >> 8 & 1;
-	p.b4 = v >> 9 & 1; p.b5 = v >> 10 & 1;
+	p.up = v & 1; p.down = v >> 1 & 1; p.left = v >> 2 & 1; p.right = v >> 3 & 1; p.punch = v >> 4 & 1;
+	p.block = v >> 5 & 1; p.power_punch = v >> 6 & 1; p.start = v >> 7 & 1; p.coin = v >> 8 & 1;
+	p.kick = v >> 9 & 1; p.power_kick = v >> 10 & 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -413,10 +413,10 @@ void netplay::handle(const net_addr &from, const u8 *p, int n)
 			if (!pp)
 			{
 				wbuf w;
-				if (ver != VERSION || m_phase != phase::lobby || m_nplayers >= 4)
+				if (ver != VERSION || m_phase != phase::lobby || m_nplayers >= 2)
 				{
 					w.u8_('r'); w.u8_(MAGIC); w.u32_(now); w.u32_(tsend);
-					w.str(ver != VERSION ? "version distinta de NBA JAM Recomp / different NBA JAM Recomp version" : m_phase != phase::lobby ? "la partida ya ha empezado / the game has already started" : "la partida esta llena / the game is full (4)");
+					w.str(ver != VERSION ? "version distinta del programa / different program version" : m_phase != phase::lobby ? "la partida ya ha empezado / the game has already started" : "la partida esta llena / the game is full (2)");
 					send_raw(from, w.b);
 					return;
 				}
@@ -501,7 +501,7 @@ void netplay::handle(const net_addr &from, const u8 *p, int n)
 			if (m_got_start) break;
 			m_game_id = r.str();
 			m_fp = r.u32_();
-			m_dips.free_play = r.u8_(); m_dips.four_players = r.u8_(); m_dips.country = r.u8_(); m_dips.video_clips = r.u8_();
+			m_dips.free_play = r.u8_(); m_dips.country = r.u8_();
 			m_delay = r.u8_();
 			u32 nvsz = r.u32_();
 			m_nchunks = r.u16_();
@@ -590,7 +590,7 @@ void netplay::tick_host(u32 now)
 			{
 				wbuf w; hdr(w, 's');
 				w.str(m_game_id); w.u32_(m_fp);
-				w.u8_(m_dips.free_play); w.u8_(m_dips.four_players); w.u8_(u8(m_dips.country)); w.u8_(m_dips.video_clips);
+				w.u8_(m_dips.free_play); w.u8_(u8(m_dips.country));
 				w.u8_(u8(m_delay)); w.u32_(u32(m_nv.size())); w.u16_(u16(m_nchunks)); w.u8_(u8(m_nplayers)); w.u8_(u8(p.slot));
 				send_raw(p.addr, w.b);
 			}

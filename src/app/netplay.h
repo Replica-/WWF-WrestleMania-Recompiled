@@ -1,7 +1,7 @@
-// netplay.h - online play for NBA JAM Recomp.
+// netplay.h - online play for WWF WrestleMania Recompiled.
 //
 // Deterministic lockstep with input delay over UDP, star topology:
-//   * the host is player 1, up to three clients take players 2..4;
+//   * the host is player 1, a client takes player 2 (the wire format has room for 4);
 //   * every peer runs the same emulation from power-on with the same NVRAM and DIPs;
 //   * each peer samples its local input for frame f+delay while running frame f;
 //   * clients send their inputs to the host, the host merges them and broadcasts the

@@ -39,7 +39,7 @@ void dcs_audio::start(std::vector<u16> bootrom, audio_mixer &mixer)
 	m_internal_timer = m_machine.timer_alloc([this](s32) { internal_timer_cb(); });
 
 	// operators set the DCS volume low (factory default 30/255) because the cabinet amp
-	// adds the gain; compensate so it plays at a level similar to the T-Unit games
+	// adds the gain; compensate so it plays at a normal level
 	m_dac.init(m_machine, 31250, 6.0f);
 	mixer.add(m_dac);
 	dcs_reset();

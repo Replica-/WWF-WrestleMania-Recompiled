@@ -1,4 +1,4 @@
-// machine.h - common interface for the emulated boards (T-unit, Wolf-unit)
+// machine.h - interface between the emulated board (Wolf-unit) and the application
 #pragma once
 #include "emu.h"
 #include <string>
@@ -7,8 +7,8 @@
 // Player/cabinet inputs, active-high booleans from the frontend
 struct cabinet_inputs
 {
-	// shoot / pass / turbo are buttons 1-3; b4 / b5 are only used by WWF WrestleMania (kick, power kick)
-	struct player { bool up, down, left, right, shoot, pass, turbo, b4, b5, start, coin; } p[4] = {};
+	// the WWF WrestleMania panel: punch, block, power punch, kick, power kick
+	struct player { bool up, down, left, right, punch, block, power_punch, kick, power_kick, start, coin; } p[4] = {};
 	bool service = false;     // service credit
 	bool test = false;        // test switch (dip)
 	bool volume_up = false, volume_down = false;
@@ -17,9 +17,7 @@ struct cabinet_inputs
 struct dip_settings
 {
 	bool free_play = true;
-	bool four_players = true;
 	int country = 0;          // 0=USA 1=French 2=German
-	bool video_clips = true;
 	bool powerup_test = false;
 	bool test_switch = false;
 };
@@ -60,7 +58,7 @@ public:
 	virtual std::string attach_recomp(const struct rc_module *) { return "not supported"; }
 	virtual bool recompiled() const { return false; }
 	virtual u64 interpreted_instructions() const { return 0; }
-	// cheats: 16-bit access to work RAM and CMOS only (bit addresses); false outside them
-	virtual bool cheat_read(u32 bitaddr, u16 &v) { (void)bitaddr; (void)v; return false; }
-	virtual bool cheat_write(u32 bitaddr, u16 data, u16 mask) { (void)bitaddr; (void)data; (void)mask; return false; }
+	// debugging / tests: 16-bit access to work RAM and CMOS only (bit addresses); false outside them
+	virtual bool ram_read(u32 bitaddr, u16 &v) { (void)bitaddr; (void)v; return false; }
+	virtual bool ram_write(u32 bitaddr, u16 data, u16 mask) { (void)bitaddr; (void)data; (void)mask; return false; }
 };

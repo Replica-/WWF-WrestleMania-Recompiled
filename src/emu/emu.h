@@ -1,6 +1,6 @@
-// emu.h - minimal MAME-compatible framework ("minimame") for NBA JAM Recomp.
+// emu.h - minimal MAME-compatible framework ("minimame") for WWF WrestleMania Recompiled.
 //
-// Lets selected MAME device sources (TMS34010, M6809, ADSP-21xx cores) compile
+// Lets selected MAME device sources (TMS34010, ADSP-21xx cores) compile
 // unmodified, so the CPU emulation is exactly MAME's. Only the framework parts
 // those cores touch are provided: time, timers, scheduler, CPU execute interface,
 // address spaces (routed to board-provided buses), screen timing and callbacks.

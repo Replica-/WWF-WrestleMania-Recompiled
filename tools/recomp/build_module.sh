@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build_module.sh <generated dir> <game> <sdk dir> <output .so|.dll> [C++ compiler command]
-# Compiles the C++ written by nbarecomp into a loadable module. The SDK dir holds rc_abi.h,
+# Compiles the C++ written by wwfrecomp into a loadable module. The SDK dir holds rc_abi.h,
 # rc_module.h and 34010macros.h; any C++ compiler works (g++, clang++, "zig c++").
 set -e
 GEN=$1; GAME=$2; SDK=$(realpath "$3"); OUT=$(realpath -m "$4"); CXX=${5:-g++}

@@ -1,4 +1,4 @@
-// rc_module.h - included by the C++ that nbarecomp generates. Only plain types and the
+// rc_module.h - included by the C++ that wwfrecomp generates. Only plain types and the
 // TMS34010 core's own macros (34010macros.h), so modules build with any C++ compiler.
 #pragma once
 #include <stdint.h>

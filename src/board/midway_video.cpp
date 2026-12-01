@@ -1,4 +1,4 @@
-// midway_video.cpp - Midway T-unit / Wolf-unit video + DMA blitter.
+// midway_video.cpp - Midway Wolf-unit video + DMA blitter.
 // Port of MAME's midtunit_v.cpp (BSD-3-Clause; copyright-holders Alex Pasadyn,
 // Zsolt Vasvari, Ernesto Corvi, Aaron Giles). Drawing code is MAME's, verbatim.
 #include "midway_video.h"
@@ -6,19 +6,12 @@
 
 void midtunit_video_device::start(const u8 *gfxrom, size_t gfxrom_size)
 {
-#ifdef NBAJAM_LOWMEM
-	// low-memory targets (Dreamcast): use the caller's buffer in place; it must carry
-	// NBAJAM_GFX_GUARD zero bytes after gfxrom_size. DMAs that start past the end are skipped.
-	m_gfxrom = gfxrom;
-	m_gfxrom_size = gfxrom_size;
-#else
 	// pad the graphics ROM out to the full 256Mbit DMA address range so that
 	// stray source addresses read zeros instead of running off the buffer
 	m_gfx_padded.assign(std::max<size_t>(gfxrom_size, 0x2000000) + 64, 0);
 	std::memcpy(m_gfx_padded.data(), gfxrom, gfxrom_size);
 	m_gfxrom = m_gfx_padded.data();
 	m_gfxrom_size = gfxrom_size;
-#endif
 
 	size_t const vram_words = m_big ? size_t(BIG_PITCH) * BIG_ROWS : 0x100000 / 2;
 	m_local_videoram = std::make_unique<u16[]>(vram_words);
@@ -408,11 +401,6 @@ void midtunit_video_device::dma_w(offs_t offset, u16 data, u16 mem_mask)
 		m_dma_state.offset = gfxoffset;
 	else
 		goto skipdma;
-#ifdef NBAJAM_LOWMEM
-	if ((gfxoffset >> 3) >= m_gfxrom_size)
-		goto skipdma;
-#endif
-
 	if (command & 0x40)
 	{
 		m_dma_state.startskip = m_dma_register[DMA_LRSKIP] & 0xff;

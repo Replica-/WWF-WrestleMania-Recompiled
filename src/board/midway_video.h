@@ -1,19 +1,15 @@
-// midway_video.h - Midway T-unit / Wolf-unit video + DMA blitter.
+// midway_video.h - Midway Wolf-unit video + DMA blitter.
 // Port of MAME's midtunit_v.cpp (BSD-3-Clause, Alex Pasadyn, Zsolt Vasvari,
 // Ernesto Corvi, Aaron Giles) to the minimame framework.
 #pragma once
-#ifdef NBAJAM_LOWMEM
-#define NBAJAM_GFX_GUARD 0x40000
-#endif
 #include "emu.h"
 #include "cpu/tms34010/tms34010.h"
 
 class midtunit_video_device
 {
 public:
-	enum class kind { tunit, wunit };
 
-	midtunit_video_device(running_machine &m, kind k) : m_machine(m), m_kind(k) {}
+	explicit midtunit_video_device(running_machine &m) : m_machine(m) {}
 
 	void start(const u8 *gfxrom, size_t gfxrom_size);
 	void set_gfx_rom_large(bool large) { m_gfx_rom_large = large; }
@@ -57,7 +53,6 @@ public:
 
 private:
 	running_machine &m_machine;
-	kind m_kind;
 	const u8 *m_gfxrom = nullptr;
 	size_t m_gfxrom_size = 0;
 	emu_timer *m_dma_timer = nullptr;

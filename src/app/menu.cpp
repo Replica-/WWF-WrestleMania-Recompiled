@@ -1,6 +1,7 @@
-// menu.cpp - the menus: launcher (game list + status card), settings / pause pages with tabs
-// (game, cheats, video, controls, machine, system), online game, about; drawn on a
-// window-resolution canvas (ui_draw.h) over the game picture.
+// menu.cpp - the menus: setup (no ROMs yet: where they go, recompiling, the source build),
+// launcher (game list + status card), settings / pause pages with tabs (game, video,
+// controls, machine, system), online game, about; drawn on a window-resolution canvas
+// (ui_draw.h) over the game picture.
 #include "app.h"
 #include "lang.h"
 #include "shaders.h"
@@ -10,21 +11,20 @@
 #include <cstring>
 
 // ---------------------------------------------------------------------------
-// look: night arena navy, basketball orange accents ("he's on fire!"), warm white text
+// look: dark arena, ring-post red accents, gold, warm white text
 // ---------------------------------------------------------------------------
-static const ucol kAccent = { 255, 122, 22 }, kAccentDeep = { 150, 44, 0 }, kText = { 242, 238, 228 }, kDim = { 150, 164, 196 },
+static const ucol kAccent = { 232, 36, 44 }, kAccentDeep = { 120, 8, 16 }, kText = { 242, 238, 228 }, kDim = { 150, 164, 196 },
                   kPanelTop = { 20, 30, 62 }, kPanelBot = { 6, 10, 26 }, kFrame = { 30, 44, 88 }, kGold = { 255, 210, 80 },
                   kBlack = { 0, 0, 0 }, kWhite = { 255, 252, 246 };
 
-enum { P_GAME, P_CHEATS, P_VIDEO, P_CONTROLS, P_MACHINE, P_SYSTEM };
+enum { P_GAME, P_VIDEO, P_CONTROLS, P_MACHINE, P_SYSTEM };
 enum { K_ACTION, K_CHOICE, K_TOGGLE, K_SLIDER, K_BIND, K_INFO };
 enum
 {
 	R_RESUME, R_RESET, R_SHOT, R_TEST, R_LAUNCHER, R_QUIT,
-	R_CHEAT,
 	R_SHADER, R_SCAN, R_ASPECT, R_INTEGER, R_FULL, R_VOLUME,
 	R_PLAYER, R_BIND, R_HK_MENU, R_HK_SHADER, R_RESET_KEYS,
-	R_FREE, R_FOUR, R_CLIPS, R_COUNTRY,
+	R_FREE, R_COUNTRY,
 	R_LANG, R_ROMDIR, R_RESCAN, R_RECOMP, R_ABOUT,
 	R_NONE
 };
@@ -35,7 +35,7 @@ struct app::row
 	std::string label, value, help;
 	bool on = false;
 	float frac = 0;
-	int act = -1;                        // R_BIND: action; R_CHEAT: cheat index
+	int act = -1;                        // R_BIND: action
 	std::string k1, k2;                  // R_BIND: keyboard key / pad input
 };
 
@@ -63,50 +63,11 @@ static const char *country_name(int c)
 }
 
 // ---------------------------------------------------------------------------
-// cheats
-// ---------------------------------------------------------------------------
-std::vector<const cheat_def *> app::current_cheats()
-{
-	if (!m_mach || m_cur_game < 0) return {};
-	return cheats_for(game_list()[size_t(m_cur_game)].id, m_version);
-}
-
-bool app::cheat_on(const cheat_def &c) const
-{
-	if (c.kind == cheat_kind::cmos) return m_mach && cheat_cmos_get(*m_mach, c);
-	if (c.kind == cheat_kind::once || m_cur_game < 0) return false;
-	auto it = m_cfg.cheats.find(game_list()[size_t(m_cur_game)].id);
-	return it != m_cfg.cheats.end() && ("," + it->second + ",").find("," + std::string(c.id) + ",") != std::string::npos;
-}
-
-void app::set_cheat(const cheat_def &c, bool on)
-{
-	if (!m_mach) return;
-	if (c.kind == cheat_kind::once) { cheat_once(*m_mach, c); message(std::string(tr("Truco aplicado: ", "Cheat applied: ")) + (g_lang_en ? c.en : c.es), 2500); return; }
-	if (c.kind == cheat_kind::cmos)
-	{
-		if (cheat_cmos_set(*m_mach, c, on))
-		{
-			m_mach->reset();
-			message(tr("Guardado en la CMOS; placa reiniciada", "Stored in the CMOS; board reset"), 3000);
-		}
-		return;
-	}
-	std::string g = game_list()[size_t(m_cur_game)].id, &ids = m_cfg.cheats[g];
-	std::vector<std::string> list;
-	size_t p = 0;
-	while (p < ids.size()) { size_t e = ids.find(',', p); if (e == std::string::npos) e = ids.size(); if (e > p && ids.substr(p, e - p) != c.id) list.push_back(ids.substr(p, e - p)); p = e + 1; }
-	if (on) list.push_back(c.id);
-	ids.clear();
-	for (auto &s : list) ids += (ids.empty() ? "" : ",") + s;
-}
-
-// ---------------------------------------------------------------------------
 // pages
 // ---------------------------------------------------------------------------
 std::vector<int> app::page_list() const
 {
-	if (m_menu_open) return { P_GAME, P_CHEATS, P_VIDEO, P_CONTROLS, P_MACHINE, P_SYSTEM };
+	if (m_menu_open) return { P_GAME, P_VIDEO, P_CONTROLS, P_MACHINE, P_SYSTEM };
 	return { P_VIDEO, P_CONTROLS, P_MACHINE, P_SYSTEM };
 }
 
@@ -115,7 +76,6 @@ static const char *page_name(int p)
 	switch (p)
 	{
 		case P_GAME: return tr("PARTIDA", "GAME");
-		case P_CHEATS: return tr("TRUCOS", "CHEATS");
 		case P_VIDEO: return tr("VIDEO", "VIDEO");
 		case P_CONTROLS: return tr("CONTROLES", "CONTROLS");
 		case P_MACHINE: return tr("MAQUINA", "MACHINE");
@@ -147,20 +107,6 @@ std::vector<app::row> app::page_rows(int page)
 			    tr("Guarda la CMOS (puntuaciones, ajustes) y vuelve a la lista de juegos.", "Saves the CMOS (scores, settings) and goes back to the game list."));
 			add(R_QUIT, K_ACTION, tr("Salir al escritorio", "Quit to desktop"), tr("Guarda todo y cierra el programa.", "Saves everything and closes the program."));
 			break;
-		case P_CHEATS:
-		{
-			auto list = current_cheats();
-			if (m_net_game) add(R_NONE, K_INFO, tr("No disponibles en partidas en red", "Not available in online games"), "");
-			else if (list.empty()) add(R_NONE, K_INFO, tr("No hay trucos para esta revision", "No cheats for this revision"), "");
-			else
-				for (size_t i = 0; i < list.size(); i++)
-				{
-					const cheat_def &c = *list[i];
-					row *x = add(R_CHEAT, c.kind == cheat_kind::once ? K_ACTION : K_TOGGLE, g_lang_en ? c.en : c.es, g_lang_en ? c.help_en : c.help_es, "", cheat_on(c));
-					x->act = int(i);
-				}
-			break;
-		}
 		case P_VIDEO:
 			add(R_SHADER, K_CHOICE, tr("Filtro de imagen", "Picture filter"),
 			    tr("Nitido, suavizado, scanlines o CRT (tambien F4 o el atajo del mando).", "Sharp, smooth, scanlines or CRT (also F4 or the pad shortcut)."), shader_name(m_cfg.shader));
@@ -173,8 +119,8 @@ std::vector<app::row> app::page_rows(int page)
 			break;
 		case P_CONTROLS:
 		{
-			add(R_PLAYER, K_CHOICE, tr("Jugador", "Player"), tr("Teclas de cada jugador (hasta 4). El mando es comun: el primer mando es el J1, el segundo el J2...",
-			                                                     "Keys of each player (up to 4). The pad layout is shared: the first pad is P1, the second P2..."),
+			add(R_PLAYER, K_CHOICE, tr("Jugador", "Player"), tr("Teclas de cada jugador (2). El mando es comun: el primer mando es el J1, el segundo el J2.",
+			                                                     "Keys of each player (2). The pad layout is shared: the first pad is P1, the second P2."),
 			    std::string(tr("Jugador ", "Player ")) + std::to_string(m_ctrl_player + 1));
 			for (int a = 0; a < ACT_COUNT; a++)
 			{
@@ -201,8 +147,6 @@ std::vector<app::row> app::page_rows(int page)
 			std::string h = m_menu_open ? tr("Se aplica al instante; algunos juegos lo leen al reiniciar.", "Applies at once; some games read it at reset.")
 			                            : tr("Interruptores DIP de la placa; se aplican al empezar el juego.", "The board's DIP switches; applied when the game starts.");
 			add(R_FREE, K_TOGGLE, tr("Juego libre", "Free play"), tr("Sin monedas: Start empieza la partida. ", "No coins: Start begins a game. ") + h, "", m_cfg.dips.free_play);
-			add(R_FOUR, K_TOGGLE, tr("Mueble de 4 jugadores", "4-player cabinet"), tr("Apagado: mueble de 2 jugadores. ", "Off: 2-player cabinet. ") + h, "", m_cfg.dips.four_players);
-			add(R_CLIPS, K_TOGGLE, tr("Videos en la demo", "Video clips in the attract mode"), h, "", m_cfg.dips.video_clips);
 			add(R_COUNTRY, K_CHOICE, tr("Pais", "Country"), h, country_name(m_cfg.dips.country));
 			break;
 		}
@@ -218,11 +162,11 @@ std::vector<app::row> app::page_rows(int page)
 			for (size_t i = 0; i < m_avail.size(); i++) { found += m_avail[i]; rc += m_has_rc[i]; }
 			add(R_RESCAN, K_ACTION, tr("Volver a buscar las ROMs", "Search the ROMs again"), tr("Tras copiar ROMs o generar modulos recompilados.", "After copying ROMs or building recompiled modules."),
 			    std::to_string(found) + " / " + std::to_string(m_avail.size()));
-			add(R_RECOMP, K_INFO, tr("Juegos recompilados", "Recompiled games"),
-			    tr("build_recomp.sh (Linux / SteamOS) o RECOMPILAR_RECOMPILE.bat (Windows) los generan desde tus ROMs.",
-			       "build_recomp.sh (Linux / SteamOS) or RECOMPILAR_RECOMPILE.bat (Windows) build them from your ROMs."),
+			add(R_RECOMP, K_ACTION, tr("Recompilar desde tus ROMs", "Recompile from your ROMs"),
+			    tr("Abre RECOMPILAR_RECOMPILE.bat (Windows) o build_recomp.sh (Linux / SteamOS): traduce el programa del juego a C++ nativo.",
+			       "Runs RECOMPILAR_RECOMPILE.bat (Windows) or build_recomp.sh (Linux / SteamOS): translates the game's program to native C++."),
 			    std::to_string(rc) + " / " + std::to_string(m_avail.size()));
-			add(R_ABOUT, K_ACTION, tr("Acerca de NBA JAM Recomp", "About NBA JAM Recomp"), tr("Creditos y licencias.", "Credits and licences."));
+			add(R_ABOUT, K_ACTION, tr("Acerca de", "About"), tr("Creditos y licencias.", "Credits and licences."));
 			break;
 		}
 	}
@@ -240,32 +184,20 @@ void app::row_change(const row &r, int d)
 		case R_INTEGER: m_cfg.integer_scale = d ? d > 0 : !m_cfg.integer_scale; break;
 		case R_FULL: m_cfg.fullscreen = d ? d > 0 : !m_cfg.fullscreen; apply_fullscreen(); break;
 		case R_VOLUME: m_cfg.volume = std::clamp(m_cfg.volume + 0.1f * fwd, 0.0f, 1.0f); if (!d && m_cfg.volume >= 0.99f) m_cfg.volume = 0; break;
-		case R_PLAYER: m_ctrl_player = (m_ctrl_player + fwd + 4) % 4; break;
+		case R_PLAYER: m_ctrl_player = (m_ctrl_player + fwd + PLAYERS) % PLAYERS; break;
 		case R_HK_MENU: m_cfg.hk_menu = (m_cfg.hk_menu + fwd + HKM_COUNT) % HKM_COUNT; break;
 		case R_HK_SHADER: m_cfg.hk_shader = (m_cfg.hk_shader + fwd + HKS_COUNT) % HKS_COUNT; break;
 		case R_TEST: m_test = d ? d > 0 : !m_test; break;
-		case R_FREE: case R_FOUR: case R_CLIPS: case R_COUNTRY:
+		case R_FREE: case R_COUNTRY:
 		{
 			dip_settings &s = m_cfg.dips;
-			bool *b = r.id == R_FREE ? &s.free_play : r.id == R_FOUR ? &s.four_players : r.id == R_CLIPS ? &s.video_clips : nullptr;
+			bool *b = r.id == R_FREE ? &s.free_play : nullptr;
 			if (b) *b = d ? d > 0 : !*b;
 			else s.country = (s.country + fwd + 3) % 3;
 			if (m_mach && !m_net_game) m_mach->set_dips(s);
 			break;
 		}
 		case R_LANG: set_language((m_cfg.lang + 1 + fwd + 3) % 3 - 1); break;
-		case R_CHEAT:
-		{
-			auto list = current_cheats();
-			if (r.act >= 0 && size_t(r.act) < list.size())
-			{
-				const cheat_def &c = *list[size_t(r.act)];
-				bool on = cheat_on(c);
-				bool want = d ? d > 0 : !on;
-				if (want != on || c.kind == cheat_kind::once) set_cheat(c, want);
-			}
-			break;
-		}
 		default: break;
 	}
 }
@@ -288,7 +220,7 @@ void app::row_activate(const row &r)
 		case R_ROMDIR: m_edit_field = 2; m_edit = m_cfg.rom_dir; SDL_StartTextInput(); break;
 		case R_RESCAN: refresh_availability(); message(tr("ROMs buscadas de nuevo", "ROMs searched again"), 1800); break;
 		case R_ABOUT: m_screen = screen::about; break;
-		case R_CHEAT: row_change(r, 0); break;
+		case R_RECOMP: run_recompile(); break;
 		default: if (r.kind != K_ACTION && r.kind != K_INFO) row_change(r, 0); break;
 	}
 }
@@ -349,17 +281,18 @@ void app::ui_key(int k)
 	if (m_screen == screen::game && m_menu_open) { pages_key(k); return; }
 	switch (m_screen)
 	{
+		case screen::setup: setup_key(k); break;
 		case screen::launcher: launcher_key(k); break;
 		case screen::settings: pages_key(k); break;
 		case screen::net: net_key(k); break;
-		case screen::about: if (k == UK_OK || k == UK_BACK) m_screen = m_menu_open ? screen::game : screen::settings; break;
+		case screen::about: if (k == UK_OK || k == UK_BACK) m_screen = m_menu_open ? screen::game : screen::launcher; break;
 		default: break;
 	}
 }
 
 void app::launcher_key(int k)
 {
-	int ng = int(game_list().size()), n = ng + 4;      // games + online, settings, about, quit
+	int ng = int(game_list().size()), n = ng + 5;      // games + online, setup, settings, about, quit
 	if (k == UK_UP) m_sel = (m_sel + n - 1) % n;
 	if (k == UK_DOWN) m_sel = (m_sel + 1) % n;
 	if (k == UK_BACK) { if (m_sel == n - 1) m_quit = true; else m_sel = n - 1; }
@@ -376,8 +309,9 @@ void app::launcher_key(int k)
 		if (m_avail[size_t(m_sel)]) start_game(m_sel);
 		else message(m_why[size_t(m_sel)], 6000);
 	}
-	else if (m_sel == ng + 1) { m_screen = screen::settings; m_page = 0; m_row = 0; m_scroll = 0; }
-	else if (m_sel == ng + 2) m_screen = screen::about;
+	else if (m_sel == ng + 1) { m_screen = screen::setup; m_setup_row = 0; refresh_availability(); }
+	else if (m_sel == ng + 2) { m_screen = screen::settings; m_page = 0; m_row = 0; m_scroll = 0; }
+	else if (m_sel == ng + 3) m_screen = screen::about;
 	else m_quit = true;
 }
 
@@ -528,16 +462,22 @@ void app::draw_backdrop(ui_canvas &c, bool over_game)
 			float d = std::sqrt((x - gx) * (x - gx) + (y - gy) * (y - gy)) / R;
 			if (d < 1) c.blend(x, y, kAccent, 0.11f * (1 - d) * (1 - d));
 		}
-	// court markings, faint: half-court line, centre circle and its inner ring
+	// the ring, faint: a corner post with three ropes (red, white, blue) running off both ways
 	{
-		float cx = c.w * 0.72f, cy = c.h * 0.84f, r1 = 160 * S, th = 2.2f * S;
-		for (int y = std::max(0, int(cy - r1 - th)); y < std::min(c.h, int(cy + r1 + th)); y++)
-			for (int x = std::max(0, int(cx - r1 - th)); x < std::min(c.w, int(cx + r1 + th)); x++)
+		float cx = c.w * 0.74f, top = c.h * 0.50f;
+		int th = std::max(2, int(2.4f * S));
+		const ucol rope[3] = { kAccent, { 240, 240, 255 }, { 60, 90, 230 } };
+		for (int r = 0; r < 3; r++)
+		{
+			float y0 = top + r * 48 * S;
+			for (int x = int(cx * 0.40f); x < c.w; x++)
 			{
-				float d = std::sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
-				if (std::fabs(d - r1) < th || std::fabs(d - r1 * 0.38f) < th) c.blend(x, y, { 200, 214, 255 }, 0.07f);
+				float y = x < cx ? y0 - (cx - x) * 0.10f : y0 + (x - cx) * 0.30f;
+				for (int t = 0; t < th; t++)
+					if (int(y) + t >= 0 && int(y) + t < c.h) c.blend(x, int(y) + t, rope[r], 0.12f);
 			}
-		c.fill(cx - th / 2, 0, th, float(c.h), 0, { 200, 214, 255 }, 0.05f);
+		}
+		c.fill(cx - 8 * S, top - 34 * S, 16 * S, float(c.h) - top + 34 * S, 3 * S, { 200, 214, 255 }, 0.09f);
 	}
 	// vignette at the sides
 	for (int i = 0; i < int(60 * S); i++)
@@ -545,7 +485,7 @@ void app::draw_backdrop(ui_canvas &c, bool over_game)
 		float a = 0.6f * (1 - i / (60 * S));
 		for (int y = 0; y < c.h; y++) { c.blend(i, y, kBlack, a); c.blend(c.w - 1 - i, y, kBlack, a); }
 	}
-	// "he's on fire!": embers rising from the bottom, each with its own column and speed
+	// sparks rising from the bottom, each with its own column and speed
 	u32 t = SDL_GetTicks();
 	int n = std::max(10, int(c.w / (30 * S)));
 	for (int i = 0; i < n; i++)
@@ -597,10 +537,7 @@ void app::draw_launcher(ui_canvas &c)
 	float S = c.S, W = float(c.w);
 	draw_backdrop(c, false);
 	float x = 64 * S;
-	c.text(F_BODY, 21 * S, x, 30 * S, tr("MIDWAY ARCADE  ·  DESDE EL CODIGO FUENTE", "MIDWAY ARCADE  ·  FROM THE SOURCE CODE"), kDim, 0.95f, 0, 3 * S);
-	c.text(F_TITLE, 66 * S, x + 5 * S, 58 * S, "NBA JAM", kBlack, 0.75f);
-	c.text(F_TITLE, 66 * S, x, 53 * S, "NBA JAM", kAccent);
-	c.text(F_HEAD, 42 * S, x + 4 * S, 132 * S, "RECOMP", kText, 1, 0, 6 * S);
+	draw_title(c, x);
 	c.fill_h(x, 190 * S, 560 * S, 3 * S, 1.5f * S, kAccent, 1, kAccent, 0);
 
 	bool card = W >= 1040 * S;
@@ -643,8 +580,8 @@ void app::draw_launcher(ui_canvas &c)
 		}
 	}
 	y += 8 * S;
-	const char *items[4] = { tr("Juego en red", "Online game"), tr("Ajustes", "Settings"), tr("Acerca de", "About"), tr("Salir", "Quit") };
-	for (int i = 0; i < 4; i++, y += 34 * S)
+	const char *items[5] = { tr("Juego en red", "Online game"), tr("Instalar / recompilar", "Setup / recompile"), tr("Ajustes", "Settings"), tr("Acerca de", "About"), tr("Salir", "Quit") };
+	for (int i = 0; i < 5; i++, y += 34 * S)
 	{
 		bool s = m_sel == ng + i;
 		if (s) { c.fill_h(x - 22 * S, y - 2 * S, 360 * S, 36 * S, 8 * S, kAccent, 0.4f * pulse, kAccent, 0.0f); c.fill(x - 22 * S, y - 2 * S, 5 * S, 36 * S, 2.5f * S, kAccent, 1); }
@@ -681,6 +618,116 @@ void app::draw_launcher(ui_canvas &c)
 		else if (gsel)
 			c.text_wrap(F_BODY, 20 * S, px + 26 * S, ly + 6 * S, pw - 52 * S,
 			            tr("A / Intro: jugar.  Durante la partida, Esc o Back+Start abren el menu.", "A / Enter: play.  While playing, Esc or Back+Start open the menu."), kDim, 1);
+	}
+	draw_footer(c, false);
+}
+
+// title block of the launcher and the setup screen
+static void draw_title_block(ui_canvas &c, float x)
+{
+	float S = c.S;
+	c.text(F_BODY, 21 * S, x, 30 * S, tr("MIDWAY ARCADE 1995  ·  DESDE EL CODIGO FUENTE", "MIDWAY ARCADE 1995  ·  FROM THE SOURCE CODE"), kDim, 0.95f, 0, 3 * S);
+	c.text(F_TITLE, 58 * S, x + 5 * S, 58 * S, "WWF WRESTLEMANIA", kBlack, 0.75f);
+	c.text(F_TITLE, 58 * S, x, 53 * S, "WWF WRESTLEMANIA", kAccent);
+	c.text(F_HEAD, 42 * S, x + 4 * S, 126 * S, "RECOMPILED", kText, 1, 0, 6 * S);
+	c.fill_h(x, 186 * S, 560 * S, 3 * S, 1.5f * S, kAccent, 1, kAccent, 0);
+}
+void app::draw_title(ui_canvas &c, float x) { draw_title_block(c, x); }
+
+// ---------------------------------------------------------------------------
+// setup: shown at start when the widescreen game cannot run (no ROMs yet), and from the
+// launcher. Where the ROMs go, the static recompiler, the source build.
+// ---------------------------------------------------------------------------
+enum { SU_PLAY, SU_FOLDER, SU_RESCAN, SU_RECOMP, SU_SOURCE, SU_LAUNCHER, SU_QUIT };
+
+std::vector<int> app::setup_items() const
+{
+	std::vector<int> v;
+	if (!m_avail.empty() && m_avail[0]) v.push_back(SU_PLAY);
+	v.insert(v.end(), { SU_FOLDER, SU_RESCAN, SU_RECOMP, SU_SOURCE, SU_LAUNCHER, SU_QUIT });
+	return v;
+}
+
+void app::setup_key(int k)
+{
+	auto items = setup_items();
+	int n = int(items.size());
+	m_setup_row = std::clamp(m_setup_row, 0, n - 1);
+	if (k == UK_UP) m_setup_row = (m_setup_row + n - 1) % n;
+	if (k == UK_DOWN) m_setup_row = (m_setup_row + 1) % n;
+	if (k == UK_BACK) { m_screen = screen::launcher; return; }
+	if (k != UK_OK) return;
+	switch (items[size_t(m_setup_row)])
+	{
+		case SU_PLAY: m_sel = 0; start_game(0); break;
+		case SU_FOLDER: open_rom_folder(); break;
+		case SU_RESCAN:
+		{
+			bool before = !m_avail.empty() && m_avail[0];
+			refresh_availability();
+			bool now = !m_avail.empty() && m_avail[0];
+			if (now && !before) m_setup_row = 0;      // "Play" is now the first item
+			message(now ? tr("Juego encontrado", "Game found") : tr("Todavia no estan las ROMs", "The ROMs are not there yet"), 2500);
+			break;
+		}
+		case SU_RECOMP:
+			if (std::none_of(m_avail.begin(), m_avail.end(), [](bool b) { return b; }))
+				message(tr("Primero copia las ROMs: el recompilador las traduce.", "Copy the ROMs first: the recompiler translates them."), 4000);
+			else run_recompile();
+			break;
+		case SU_SOURCE:
+			message(tr("En Linux, SteamOS o WSL: tools/wwf/build_wwf.sh <codigo fuente de historicalsource/wwf-wrestlemania> --data data "
+			           "crea data/wwfmania desde el codigo fuente (la musica sigue saliendo de las ROMs u2-u5).",
+			           "On Linux, SteamOS or WSL: tools/wwf/build_wwf.sh <historicalsource/wwf-wrestlemania source> --data data "
+			           "builds data/wwfmania from the source code (music still comes from the u2-u5 ROMs)."), 9000);
+			break;
+		case SU_LAUNCHER: m_screen = screen::launcher; break;
+		case SU_QUIT: m_quit = true; break;
+	}
+}
+
+void app::draw_setup(ui_canvas &c)
+{
+	float S = c.S, W = float(c.w);
+	draw_backdrop(c, false);
+	float x = 64 * S;
+	draw_title_block(c, x);
+	bool found = !m_avail.empty() && m_avail[0];
+	bool rc = !m_has_rc.empty() && m_has_rc[0];
+	float y = 214 * S, x1 = std::min(W - 64 * S, x + 1000 * S);
+	// status
+	c.text(F_HEAD, 28 * S, x, y, found ? tr("JUEGO ENCONTRADO", "GAME FOUND") : tr("FALTAN LAS ROMS", "ROMS NOT FOUND"), found ? ucol{ 120, 230, 140 } : kGold, 1, 0, 2 * S);
+	y += 44 * S;
+	std::string info = found ? std::string(game_list()[0].title) + "  ·  " + (rc ? tr("recompilado (C++ nativo)", "recompiled (native C++)") : tr("interprete (aun sin recompilar)", "interpreter (not recompiled yet)"))
+	                         : (m_why.empty() ? std::string() : m_why[0]);
+	y = c.text_wrap(F_BODY, 22 * S, x, y, x1 - x, info, kText, 1, 1.2f) + 6 * S;
+	std::string roms = path_join(m_base, "roms");
+	y = c.text_wrap(F_BODY, 20 * S, x, y, x1 - x, tr("Carpeta de ROMs: ", "ROM folder: ") + roms + tr("   (wwfmania.zip de MAME, sin descomprimir)", "   (MAME wwfmania.zip, as it is)"), kDim, 1, 1.2f) + 14 * S;
+	// items
+	auto items = setup_items();
+	m_setup_row = std::clamp(m_setup_row, 0, int(items.size()) - 1);
+	u32 t = SDL_GetTicks();
+	float pulse = 0.75f + 0.25f * std::sin(t / 250.0f);
+	for (int i = 0; i < int(items.size()); i++, y += 46 * S)
+	{
+		std::string label;
+		switch (items[size_t(i)])
+		{
+			case SU_PLAY: label = std::string(tr("Jugar: ", "Play: ")) + game_list()[0].title; break;
+			case SU_FOLDER: label = tr("1. Abrir la carpeta roms/ (copia ahi wwfmania.zip)", "1. Open the roms/ folder (copy wwfmania.zip there)"); break;
+			case SU_RESCAN: label = tr("2. Buscar las ROMs otra vez", "2. Search for the ROMs again"); break;
+			case SU_RECOMP: label = std::string(tr("3. Recompilar a C++ nativo (opcional, mas rapido)", "3. Recompile to native C++ (optional, faster)")) + (rc ? tr("  ·  hecho", "  ·  done") : ""); break;
+			case SU_SOURCE: label = tr("Compilar desde el codigo fuente (avanzado)", "Build from the source code (advanced)"); break;
+			case SU_LAUNCHER: label = tr("Lista de juegos", "Game list"); break;
+			default: label = tr("Salir", "Quit"); break;
+		}
+		bool s = i == m_setup_row;
+		if (s)
+		{
+			c.fill_h(x - 22 * S, y - 4 * S, x1 - x + 22 * S, 42 * S, 9 * S, kAccent, 0.4f * pulse, kAccent, 0.02f);
+			c.fill(x - 22 * S, y - 4 * S, 6 * S, 42 * S, 3 * S, kAccent, 1);
+		}
+		c.text(F_BODY, 26 * S, x, y, c.fit(F_BODY, 26 * S, label, x1 - x), s ? kWhite : kText, s ? 1 : 0.9f);
 	}
 	draw_footer(c, false);
 }
@@ -885,24 +932,25 @@ void app::draw_about(ui_canvas &c)
 	draw_backdrop(c, m_menu_open);
 	float pw = std::min(W - 80 * S, 1000 * S), ph = 610 * S, px = (W - pw) / 2, py = 36 * S;
 	panel(c, px, py, pw, ph);
-	c.text(F_TITLE, 36 * S, px + pw / 2, py + 18 * S, "NBA JAM", kAccent, 1, 1);
-	c.text(F_HEAD, 26 * S, px + pw / 2, py + 66 * S, "RECOMP  ·  " + app_version(), kText, 1, 1);
+	c.text(F_TITLE, 36 * S, px + pw / 2, py + 18 * S, "WWF WRESTLEMANIA", kAccent, 1, 1);
+	c.text(F_HEAD, 26 * S, px + pw / 2, py + 66 * S, "RECOMPILED  ·  " + app_version(), kText, 1, 1);
 	float x = px + 40 * S, x1 = px + pw - 40 * S, y = py + 120 * S;
 	auto line = [&](const std::string &s, ucol col = kText) { y = c.text_wrap(F_BODY, 22 * S, x, y, x1 - x, s, col, 1, 1.25f) + 8 * S; };
-	line(tr("Creado por Pocket_lucho con Claude (Anthropic).", "Created by Pocket_lucho with Claude (Anthropic)."), kGold);
-	line(tr("La saga NBA JAM de Midway (NBA JAM, T.E., Special Edition, Hangtime y Maximum Hangtime) en una sola aplicacion, con las ROMs de cada usuario. "
-	        "T.E. 4.0, SE 5.02 y Maximum Hangtime 1.3 se compilan desde el codigo fuente publicado identicas a las ROMs, "
-	        "y el programa TMS34010 de cada juego se puede recompilar estaticamente a C++ (REC en el lanzador).",
-	        "Midway's NBA JAM saga (NBA JAM, T.E., Special Edition, Hangtime and Maximum Hangtime) in a single application, running each user's own ROMs. "
-	        "T.E. 4.0, SE 5.02 and Maximum Hangtime 1.3 build from the published source code identical to the ROMs, "
-	        "and each game's TMS34010 program can be statically recompiled to C++ (REC in the launcher)."));
-	line(tr("Placas T-Unit y Wolf Unit, sonido ADPCM y DCS: nucleos de MAME (BSD-3) e ymfm. Fuentes: historicalsource y Asure. "
+	line(tr("Basado en NBA JAM Recompiled de Pocket_lucho, hecho con Claude (Anthropic).",
+	        "Based on Pocket_lucho's NBA JAM Recompiled, made with Claude (Anthropic)."), kGold);
+	line(tr("WWF WrestleMania (Midway, 1995) con las ROMs de cada usuario, en su forma original o con los combates en pantalla ancha. "
+	        "La rev 1.30 se compila desde el codigo fuente publicado identica a la ROM, "
+	        "y el programa TMS34010 se puede recompilar estaticamente a C++ (REC en el lanzador).",
+	        "WWF WrestleMania (Midway, 1995) running each user's own ROMs, as the original or with widescreen matches. "
+	        "Rev 1.30 builds from the published source code identical to the ROM, "
+	        "and its TMS34010 program can be statically recompiled to C++ (REC in the launcher)."));
+	line(tr("Placa Wolf Unit y sonido DCS: nucleos de MAME (BSD-3). Codigo fuente: historicalsource. "
 	        "Tipografias Bowlby One, Russo One y Oswald (SIL OFL), stb_truetype.",
-	        "T-Unit and Wolf Unit boards, ADPCM and DCS sound: MAME cores (BSD-3) and ymfm. Sources: historicalsource and Asure. "
+	        "Wolf Unit board and DCS sound: MAME cores (BSD-3). Source code: historicalsource. "
 	        "Bowlby One, Russo One and Oswald fonts (SIL OFL), stb_truetype."), kDim);
-	line("github.com/PocketLucho/NBA-JAM---Recompiled", kDim);
-	line(tr("Si quieres apoyarme ve a https://buymeacoffee.com/pocket_lucho", "If you want to support me, go to https://buymeacoffee.com/pocket_lucho"), kGold);
-	line(tr("NBA JAM y NBA Hangtime (c) Midway. Proyecto de aficionados sin animo de lucro.", "NBA JAM and NBA Hangtime (c) Midway. Non-profit fan project."), kDim);
+	line("github.com/Replica-/WWF-WrestleMania-Recompiled", kDim);
+	line(tr("WWF WrestleMania (c) Midway / Acclaim; WWF es una marca de sus propietarios. Proyecto de aficionados sin animo de lucro.",
+	        "WWF WrestleMania (c) Midway / Acclaim; WWF is a trademark of its owners. Non-profit fan project."), kDim);
 	draw_footer(c, false);
 }
 
@@ -935,6 +983,7 @@ void app::ui_draw(ui_canvas &c)
 	if (m_screen == screen::game && !m_menu_open) draw_game_overlay(c, m_net, m_net_game);
 	else if (m_screen == screen::about) draw_about(c);
 	else if (m_screen == screen::launcher) draw_launcher(c);
+	else if (m_screen == screen::setup) draw_setup(c);
 	else if (m_screen == screen::net) draw_net(c);
 	else draw_pages(c);
 	if (ui_editing() && m_edit_field == 2)

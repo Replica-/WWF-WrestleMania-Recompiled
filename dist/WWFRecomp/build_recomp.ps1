@@ -1,16 +1,16 @@
-# NBA JAM RECOMP - recompilador / recompiler (Windows)
-# Recompila a C++ el programa TMS34010 de cada juego desde TUS ROMs (roms\) y lo compila en
+# WWF WRESTLEMANIA RECOMPILED - recompilador / recompiler (Windows)
+# Recompila a C++ el programa TMS34010 del juego desde TUS ROMs (roms\) y lo compila en
 # recomp\<juego>.dll. La primera vez descarga Zig (~75 MB, en tools\zig): un compilador de
 # C++ autocontenido, sin instalar nada. / Downloads Zig once; nothing is installed.
-param([string[]]$Games = @('nbajam', 'nbajamte', 'nbajamse', 'nbahangt', 'nbamht', 'wwfmania', 'wwfmaniaw'))
+param([string[]]$Games = @('wwfmaniaw', 'wwfmania'))
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 function Say($es, $en) { Write-Host ""; Write-Host "== $es" -ForegroundColor Yellow; Write-Host "   $en" }
 # Start-Process -ArgumentList does not quote arguments: paths with spaces would split.
 function Q([string[]]$a) { $a | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } } }
 function Fail($es, $en) { Write-Host ""; Write-Host "ERROR: $es" -ForegroundColor Red; Write-Host "       $en" -ForegroundColor Red; Remove-Item -Recurse -Force tools\gen -ErrorAction SilentlyContinue; exit 1 }
-Say "NBA JAM RECOMP: recompilacion estatica" "NBA JAM RECOMP: static recompilation"
-$mk = "tools\recomp\nbarecomp.exe"; $sdk = (Resolve-Path "tools\recomp\sdk").Path
+Say "WWF WRESTLEMANIA RECOMPILED: recompilacion estatica" "WWF WRESTLEMANIA RECOMPILED: static recompilation"
+$mk = "tools\recomp\wwfrecomp.exe"; $sdk = (Resolve-Path "tools\recomp\sdk").Path
 if (-not (Test-Path $mk)) { Fail "Falta $mk." "$mk is missing." }
 $zigver = '0.13.0'
 $zigdir = "tools\zig\zig-windows-x86_64-$zigver"
@@ -57,7 +57,7 @@ foreach ($g in $Games) {
   Write-Host "   -> recomp\$g.dll"; $built++
 }
 Remove-Item -Recurse -Force tools\gen -ErrorAction SilentlyContinue   # generated C++ comes from the game: not kept
-if ($built -eq 0) { Fail "No se encontro ningun romset en roms\." "No romset found in roms\." }
-Say "Listo. Los juegos recompilados salen con REC en el menu." "Done. Recompiled games show REC in the menu."
+if ($built -eq 0) { Fail "No se encontro wwfmania.zip en roms\." "wwfmania.zip not found in roms\." }
+Say "Listo. El juego recompilado sale con REC en el menu." "Done. The recompiled game shows REC in the menu."
 Write-Host "   Juega un rato y vuelve a ejecutarlo: se anade el codigo que falto (recomp\*.miss)."
 Write-Host "   Play for a while and run it again: the code that was missed (recomp\*.miss) is added."

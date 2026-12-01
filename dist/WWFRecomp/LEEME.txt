@@ -1,0 +1,157 @@
+WWF WrestleMania Recompiled
+===========================
+WWF WrestleMania de Midway (recreativa de 1995) como programa nativo, en su
+forma original y con los combates en pantalla ancha.
+Proyecto: https://github.com/Replica-/WWF-WrestleMania-Recompiled
+Basado en NBA JAM Recompiled de Pocket_lucho, hecho con Claude (Anthropic).
+
+Windows: ejecuta WWFRecomp.exe (Windows 10/11 de 64 bits, sin instalacion).
+Linux / SteamOS: ejecuta WWFRecomp (ver "LINUX Y STEAMOS" mas abajo).
+
+(English: see README.txt)
+
+
+INICIO RAPIDO
+-------------
+  1. Copia tu romset de MAME wwfmania.zip en la carpeta roms\, tal cual.
+  2. Ejecuta WWFRecomp.exe. Arranca directamente WWF WrestleMania Widescreen.
+  3. Opcional: haz doble clic una vez en RECOMPILAR_RECOMPILE.bat (ver
+     "RECOMPILACION ESTATICA"); el juego pasa a ejecutarse como codigo nativo.
+
+  Sin las ROMs el programa abre una pantalla de INSTALACION: abre la carpeta
+  roms\, vuelve a buscar las ROMs, lanza el recompilador y explica la
+  compilacion desde el codigo fuente. Desde ahi, "Lista de juegos" muestra las
+  dos versiones del juego (pantalla ancha y original), el juego en red, los
+  ajustes y "Acerca de".
+
+
+IMPORTANTE: LOS DATOS DEL JUEGO LOS PONES TU
+--------------------------------------------
+El programa NO incluye graficos, sonido, musica ni codigo de Midway: tienen
+derechos de autor y no se pueden distribuir. Copia tu propio wwfmania.zip
+(rev 1.30; para la version original tambien valen las ROMs de programa 1.20
+de wwfmaniab) en roms\. El programa encuentra los ficheros por su CRC32, se
+llamen como se llamen, tambien dentro de .zip; no hay que descomprimir nada.
+
+
+PANTALLA ANCHA
+--------------
+  WWF WrestleMania Widescreen (--game wwfmaniaw): en los combates el juego
+  dibuja una pantalla de 640 x 302 en lugar de 400 x 254 (mas ring a los lados
+  y mas publico arriba) y llena una pantalla 16:9; los menus y las demas
+  pantallas siguen en 4:3. Necesita el programa rev 1.30. El programa cambia
+  95 bytes de tu ROM en memoria al cargarla (la version panoramica del codigo
+  fuente, tools/wwf/build_wwf.sh --widescreen) y emula una memoria de video
+  mayor que la de la placa; tus ficheros no se modifican.
+  El juego original: --game wwfmania, o eligelo en la lista de juegos.
+
+
+RECOMPILACION ESTATICA (opcional, recomendada)
+----------------------------------------------
+  Convierte el programa TMS34010 del juego en codigo C++ nativo a partir de
+  TUS ROMs. Sin instalar nada:
+    Windows:          doble clic en RECOMPILAR_RECOMPILE.bat (o Instalacion >
+                      Recompilar en el programa)
+    Linux / SteamOS:  doble clic en "Recompilar - Recompile" o ./build_recomp.sh
+  La primera vez, si no hay compilador (Windows, SteamOS), descarga Zig en
+  tools\zig (~45-75 MB). Genera recomp\wwfmaniaw.dll y recomp\wwfmania.dll
+  (.so en Linux); la lista de juegos los marca con REC. El resultado es
+  identico al interprete, instruccion por instruccion. Juega un rato y vuelve a
+  ejecutarlo: se anade el codigo que falto (recomp\*.miss).
+  El modulo NO sustituye a las ROMs: los graficos, el sonido y los datos
+  siguen saliendo de ellas. No compartas los modulos: salen de tus ROMs.
+  Solo una version:  RECOMPILAR_RECOMPILE.bat wwfmaniaw
+
+
+COMPILAR DESDE EL CODIGO FUENTE (opcional)
+------------------------------------------
+  La rev 1.30 se puede compilar desde el codigo fuente de Midway, identica
+  byte a byte a las ROMs. Pon el ZIP de
+  https://github.com/historicalsource/wwf-wrestlemania ("Code -> Download
+  ZIP") junto al programa y, en Linux / SteamOS / WSL:
+     tools/wwf/build_wwf.sh wwf-wrestlemania-main.zip --data data
+  Escribe data/wwfmania/ (con --widescreen, data/wwfmaniaw/), que el programa
+  usa cuando las ROMs no estan en roms\, y las 18 ROMs de programa e imagen en
+  build/wwf/roms/. Las ROMs de musica y voces (wwf_music-spch_l1.u2-u5) no
+  estan en el codigo fuente y siempre salen de tu romset.
+
+
+CONTROLES Y MENU
+----------------
+              Mover         Punet. Bloq.  Punet. Patada Patada Start  Moneda
+                                          fuerte        fuerte
+  Jugador 1   W A S D       Ins    Inicio RePag  Supr   AvPag  1      Fin
+  Jugador 2   flechas       Z      X      C      B      N      2      6
+  Mando       cruceta/stick A      B      X/RT   Y      RB     Start  Back
+  (cada mando conectado es un jugador: el primero es J1, el segundo J2)
+
+  Durante la partida, Esc, F1, P o Back + Start abren el MENU, con pestanas:
+    PARTIDA    continuar, reiniciar, interruptor TEST, captura, lista de
+               juegos, salir
+    VIDEO      filtro (nitido, suavizado, scanlines, CRT, CRT curvo),
+               intensidad de scanlines, forma de la imagen, escalado entero,
+               pantalla completa, volumen
+    CONTROLES  cambia cada tecla (por jugador) y cada boton del mando; atajos
+               del mando para el menu y para cambiar el filtro
+    MAQUINA    interruptores DIP: juego libre, pais
+    SISTEMA    idioma, carpeta de ROMs extra, buscar las ROMs, recompilar,
+               acerca de
+
+  F2  TEST    F3  reinicio    F4  filtro    F5  escalado entero    F7  aspecto
+  F11 pantalla completa (o Alt+Intro)    F12 captura (PNG en screenshots\)
+  -/+ volumen    9  credito de servicio
+
+Todo se guarda junto al programa (wwf_recomp.ini, saves\, screenshots\): puede
+ir en una memoria USB. Las puntuaciones y ajustes (NVRAM/CMOS) van en saves\.
+
+
+JUEGO EN RED
+------------
+  Lista de juegos > "Juego en red" (o N / Y en el mando).
+  * El anfitrion elige "Crear partida" (jugador 1) y pulsa Intro para empezar.
+  * El otro elige "Unirse a", escribe la IP del anfitrion (Ctrl+V pega) y pulsa
+    Intro: es el jugador 2. Los dos usan sus controles de jugador 1.
+  * Los dos necesitan las mismas ROMs; el programa avisa si no coinciden.
+  * Retardo: 3-4 en red local, 5-7 por internet. Por internet el anfitrion
+    abre el puerto UDP 7845, o los dos usan una red virtual (Tailscale,
+    ZeroTier, Radmin VPN).
+
+
+LINUX Y STEAMOS (Steam Deck, Legion Go S...)
+--------------------------------------------
+  Sin instalar nada: Linux x86-64 con glibc 2.35 o mas nueva (SteamOS, Ubuntu
+  22.04+, Fedora 36+...).
+  1. En el modo escritorio descomprime el .tar.gz en una carpeta tuya, p. ej.
+     /home/deck/Games/WWFRecomp.
+  2. Copia wwfmania.zip en roms/.
+  3. Doble clic en WWFRecomp (si no arranca: clic derecho -> Propiedades ->
+     Permisos -> "Es ejecutable").
+  4. Modo juego: en Steam (modo escritorio) "Juegos -> Anadir un juego ajeno a
+     Steam", "Examinar", elige WWFRecomp. Back + Start abre el menu.
+  Si algo falla, mira wwf_recomp.log junto al programa.
+
+
+CARPETAS
+--------
+  roms\         wwfmania.zip
+  saves\        NVRAM
+  screenshots\  capturas (F12)
+  recomp\       (opcional) modulos recompilados y las direcciones que faltaron
+                (*.miss)
+  data\         (opcional) el juego compilado desde el codigo fuente
+  tools\        recompilador, herramientas de compilacion (tools/wwf), emu2
+
+
+COMO ESTA HECHO
+---------------
+  * Emulacion: nucleos de CPU de MAME (TMS34010, ADSP-2105) y la placa Wolf
+    Unit de Midway (blitter DMA, PIC de seguridad, sonido DCS) sobre un
+    entorno minimo.
+  * Recompilacion estatica: tools/recomp/wwfrecomp traduce el programa
+    TMS34010 a C++ (una etiqueta por instruccion, saltos nativos) y el
+    programa carga el modulo; lo que no cubre va por el interprete.
+  * Compilacion desde el fuente: un ensamblador/enlazador compatible con TI
+    GSPA/GSPLNK (tools/gspasm) y el LOAD2.EXE original de Midway con emu2.
+
+WWF WrestleMania y Midway son marcas de sus propietarios. Proyecto de
+aficionados sin animo de lucro, sin relacion con ellos.

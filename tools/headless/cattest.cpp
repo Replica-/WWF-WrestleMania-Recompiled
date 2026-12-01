@@ -1,6 +1,5 @@
 // cattest.cpp - run a catalogue game headless with a scripted input pattern
 #include "games.h"
-#include "cheats.h"
 #include "recomp/rc_abi.h"
 #include "cpu/tms34010/tms34010.h"
 #include <algorithm>
@@ -45,12 +44,12 @@ int main(int argc, char **argv)
 		for (int f = 1; f <= frames; f++)
 		{
 			cabinet_inputs in{};
-			if (f >= 600 && f < 606) in.p[0].shoot = true;            // dismiss error screen
+			if (f >= 600 && f < 606) in.p[0].punch = true;            // dismiss error screen
 			if (f >= 900 && f < 906) in.p[0].start = true;            // join
-			if (f > 960 && (f % 50) < 4) in.p[0].shoot = true;        // confirm everything
+			if (f > 960 && (f % 50) < 4) in.p[0].punch = true;        // confirm everything
 			if (f > 1400 && (f % 200) < 60) in.p[0].right = true;     // move around in game
-			if (f > 1400 && (f % 90) < 5 && !getenv("NOTURBO")) in.p[0].turbo = true;
-			// HOLD=action@from-to: e.g. HOLD=turbo@2000-2600 (player 1) for RAM searches
+			if (f > 1400 && (f % 90) < 5 && !getenv("NOPOWER")) in.p[0].power_punch = true;
+			// HOLD=action@from-to: e.g. HOLD=kick@2000-2600 (player 1) for RAM searches
 			if (const char *hd = getenv("HOLD"))
 			{
 				std::string h = hd; int a0 = atoi(h.c_str() + h.find('@') + 1), a1 = atoi(h.c_str() + h.find('-') + 1);
@@ -58,9 +57,11 @@ int main(int argc, char **argv)
 				if (f >= a0 && f < a1)
 				{
 					auto &q = in.p[0];
-					if (act.find("turbo") != std::string::npos) q.turbo = true;
-					if (act.find("shoot") != std::string::npos) q.shoot = true;
-					if (act.find("pass") != std::string::npos) q.pass = true;
+					if (act.find("power_punch") != std::string::npos) q.power_punch = true;
+					else if (act.find("punch") != std::string::npos) q.punch = true;
+					if (act.find("block") != std::string::npos) q.block = true;
+					if (act.find("power_kick") != std::string::npos) q.power_kick = true;
+					else if (act.find("kick") != std::string::npos) q.kick = true;
 					if (act.find("right") != std::string::npos) q.right = true;
 					if (act.find("left") != std::string::npos) q.left = true;
 					if (act.find("up") != std::string::npos) q.up = true;
@@ -72,7 +73,7 @@ int main(int argc, char **argv)
 				for (const char *q = hw; *q;)
 				{
 					char *e; u32 b = u32(strtoul(q, &e, 16)); u16 v = u16(strtoul(e + 1, &e, 0));
-					m->cheat_write(b * 8, v, 0xffff);
+					m->ram_write(b * 8, v, 0xffff);
 					if (*e != ',') break;
 					q = e + 1;
 				}
@@ -110,8 +111,8 @@ int main(int argc, char **argv)
 				for (int i = 4000; i > 0; i--) { offs_t p = tr[(c->m_trace_pos - i) & 4095]; if (i < 4000 && p != tr[(c->m_trace_pos - i - 1) & 4095]) printf(" %08x", p); }
 				printf("\n");
 			}
-			// PEEK=a1,a2,...: print those RAM / CMOS words (MAME-2003 cheat byte addresses) every 60 frames
-			// POKE=a=v,...: at frame 2 write those low bytes (MAME-2003 cheat addresses), then reset
+			// PEEK=a1,a2,...: print those RAM / CMOS words (MAME-2003 byte addresses) every 60 frames
+			// POKE=a=v,...: at frame 2 write those low bytes (MAME-2003 byte addresses), then reset
 			if (const char *po = getenv("POKE"); po && f == (getenv("POKEF") ? atoi(getenv("POKEF")) : 2))
 			{
 				for (const char *q = po; *q;)
@@ -119,7 +120,7 @@ int main(int argc, char **argv)
 					char *e;
 					u32 b = u32(strtoul(q, &e, 16));
 					u16 v = u16(strtoul(e + 1, &e, 16));
-					printf("poke %x=%02x -> %d\n", b, v, m->cheat_write(b * 8, v, 0x00ff));
+					printf("poke %x=%02x -> %d\n", b, v, m->ram_write(b * 8, v, 0x00ff));
 					if (*e != ',') break;
 					q = e + 1;
 				}
@@ -137,7 +138,7 @@ int main(int argc, char **argv)
 				{
 					u32 b = u32(strtoul(q, nullptr, 16));
 					u16 v = 0;
-					m->cheat_read(b * 8, v);
+					m->ram_read(b * 8, v);
 					printf(" %x=%04x", b, v);
 					const char *c = strchr(q, ',');
 					if (!c) break;
@@ -145,24 +146,11 @@ int main(int argc, char **argv)
 				}
 				printf("\n");
 			}
-			// CHEAT=id,id...@frame: CMOS cheats are set at that frame (then reset), the others held
-			if (const char *ch = getenv("CHEAT"))
-			{
-				std::string spec = ch;
-				int at = spec.find('@') != std::string::npos ? atoi(spec.c_str() + spec.find('@') + 1) : 2;
-				std::string ids = spec.substr(0, spec.find('@'));
-				for (auto *c : cheats_for(g.id, cat.version_label(g)))
-					if (("," + ids + ",").find("," + std::string(c->id) + ",") != std::string::npos)
-					{
-						if (c->kind == cheat_kind::cmos) { if (f == at) { printf("cmos %s -> %d\n", c->id, cheat_cmos_set(*m, *c, true)); m->reset(); } }
-						else if (c->kind == cheat_kind::hold || f == at) cheat_hold(*m, *c);
-					}
-			}
 			// DUMPRAM=f1,f2,...: work RAM (0x01000000-0x013fffff, 256K words) to <out>_ram_<f>.bin
 			if (const char *dr = getenv("DUMPRAM"); dr && ("," + std::string(dr) + ",").find("," + std::to_string(f) + ",") != std::string::npos)
 			{
 				std::vector<u16> ram(0x40000);
-				for (u32 w = 0; w < 0x40000; w++) m->cheat_read(0x01000000 + w * 16, ram[w]);
+				for (u32 w = 0; w < 0x40000; w++) m->ram_read(0x01000000 + w * 16, ram[w]);
 				char fn[512]; snprintf(fn, sizeof fn, "%s_ram_%d.bin", out, f);
 				FILE *o = fopen(fn, "wb"); fwrite(ram.data(), 2, ram.size(), o); fclose(o);
 			}

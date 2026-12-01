@@ -15,7 +15,7 @@ static cabinet_inputs::player script(int slot, u32 f)
 	u32 h = (u32(slot) * 2654435761u) ^ ((f / 12) * 40503u);
 	h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
 	p.up = (h & 3) == 0; p.down = (h & 3) == 1; p.left = (h >> 2 & 3) == 0; p.right = (h >> 2 & 3) == 1;
-	p.shoot = (h >> 4 & 7) == 0; p.pass = (h >> 7 & 7) == 0; p.turbo = (h >> 10 & 1);
+	p.punch = (h >> 4 & 7) == 0; p.block = (h >> 7 & 7) == 0; p.power_punch = (h >> 10 & 1);
 	u32 g = f % 600;
 	p.coin = g >= 60u + u32(slot) * 8 && g < 64u + u32(slot) * 8;
 	p.start = g >= 120u + u32(slot) * 8 && g < 126u + u32(slot) * 8;
@@ -91,7 +91,7 @@ int main(int argc, char **argv)
 		if (!np.active()) { fprintf(stderr, "%s: ended: %s at frame %u\n", role.c_str(), np.error().c_str(), np.frame()); return 1; }
 		if (!np.can_run()) { stalls++; sleep_ms(1); continue; }
 		cabinet_inputs in = np.frame_inputs(script(np.local_slot(), np.frame()));
-		if (getenv("CHEAT") && np.frame() >= 400 && np.frame() < 460) in.p[0].left = true;
+		if (getenv("FORCE_DESYNC") && np.frame() >= 400 && np.frame() < 460) in.p[0].left = true;
 		m->set_inputs(in);
 		m->run_frame();
 		std::vector<float> a; m->take_audio(a);

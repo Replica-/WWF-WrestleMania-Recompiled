@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 gspasm - a TI GSPA/GSPLNK compatible assembler + linker for the TMS34010,
-written to rebuild the Midway NBA JAM / TE / SE / Hangtime program ROMs from
-their original 1993-1996 source code.
+written to rebuild Midway's TMS34010 program ROMs from their original source code
+(WWF WrestleMania rev 1.30: tools/wwf/build_wwf.sh).
 
 It understands the dialect used by Midway:
   * Midway "preasm" local labels (#label, scoped by #* section headers)
@@ -27,8 +27,8 @@ class AsmError(Exception):
     pass
 
 
-# --wwf: three more GSPA behaviours that the WWF WrestleMania source relies on (off for the NBA
-# games, whose builds are byte-identical without them):
+# --wwf: three more GSPA behaviours that the WWF WrestleMania source relies on (off by default,
+# as in TI's GSPA):
 #   * stray ')' after a complete expression is ignored (MACROS.H FACETBL)
 #   * $isname()/$issym() look at the whole argument: "UPRCUT,T2" is not a name (BRET.ASM)
 #   * MOVI reads a 32-bit hex constant as signed for the 16-bit form (movi >ffffffdf,a8)

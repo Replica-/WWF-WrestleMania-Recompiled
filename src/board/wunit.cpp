@@ -8,16 +8,13 @@
 static constexpr u32 CPU_CLOCK = 50000000;
 static constexpr u32 PIXEL_CLOCK = 8000000;
 
-wunit_machine::wunit_machine(wunit_roms roms, int pic_upper, bool wwf, bool wide)
+wunit_machine::wunit_machine(wunit_roms roms, bool wide)
 	: m_maincpu(machine_config(), "maincpu", nullptr, CPU_CLOCK)
-	, m_video(m_machine, midtunit_video_device::kind::wunit)
+	, m_video(m_machine)
 	, m_dcs(m_machine)
 	, m_roms(std::move(roms))
-	, m_pic_upper(pic_upper)
-	, m_wwf(wwf)
-	, m_wide(wwf && wide)
+	, m_wide(wide)
 {
-	if (m_wwf) m_ports[2] = 0x7ffd;   // WWF DSW defaults (MAME wwfmania input ports)
 	m_roms.program.resize(0x100000, 0xff);
 	m_roms.gfx.resize(0x2000000, 0);
 	m_ram.assign(0x40000, 0);
@@ -43,7 +40,7 @@ wunit_machine::wunit_machine(wunit_roms roms, int pic_upper, bool wwf, bool wide
 	m_maincpu.start();
 
 	m_video.set_gfx_rom_large(true);
-	m_video.set_keep_pal_bit15(m_wwf);
+	m_video.set_keep_pal_bit15(true);
 	if (m_wide) m_video.set_big_vram(true);     // WWF widescreen: the game draws a 640 x 302 screen
 	// tests: WWF_HOLE_CHECK=1 finds fight pixels the game did not draw (status(), stderr)
 	m_hole_check = m_wide && std::getenv("WWF_HOLE_CHECK") != nullptr;
@@ -64,7 +61,7 @@ void wunit_machine::reset()
 	for (int i = 0; i < 16; i++) m_ioshuffle[i] = u8(i % 8);
 	m_dcs.reset_w(0);
 	m_dcs.reset_w(1);
-	pic_generate(m_pic_upper);
+	pic_generate(PIC_UPPER);
 	pic_reset_w(1);
 }
 
@@ -169,10 +166,7 @@ void wunit_machine::capture_frame()
 		// WWF: the video mux (VMUX) shows pixels of palette 128 (bit 15) as the background colour.
 		// WWF's boot screen relies on it to hide a "LEVEL 1 SECURITY CHECK" line that only
 		// bootleg boards display (DIAG.ASM POWERCMOS: "won't show up ... only on pirate hardware").
-		if (m_wwf)
-			for (int x = 0; x < w; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
-		else
-			for (int x = 0; x < w; x++) dst[x] = m_pens[src[x] & 0x7fff];
+		for (int x = 0; x < w; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
 	}
 	m_frames++;
 }
@@ -186,28 +180,20 @@ void wunit_machine::set_inputs(const cabinet_inputs &in)
 		if (q.down) v |= 0x02;
 		if (q.left) v |= 0x04;
 		if (q.right) v |= 0x08;
-		if (q.shoot) v |= 0x10;
-		if (q.pass) v |= 0x20;
-		if (q.turbo) v |= 0x40;
+		if (q.punch) v |= 0x10;
+		if (q.block) v |= 0x20;
+		if (q.power_punch) v |= 0x40;
 		return v;
 	};
-	if (m_wwf)
-	{
-		// WWF WrestleMania (MAME wwfmania ports): IN0 = joysticks + punch / block / power punch,
-		// IN1 = kick / power kick (P1 bits 0-1, P2 bits 4-5); two players only
-		m_ports[0] = u16(~(pl(0) | (pl(1) << 8)));
-		u16 k = 0;
-		if (in.p[0].b4) k |= 0x01;
-		if (in.p[0].b5) k |= 0x02;
-		if (in.p[1].b4) k |= 0x10;
-		if (in.p[1].b5) k |= 0x20;
-		m_ports[1] = u16(~k);
-	}
-	else
-	{
-		m_ports[0] = u16(~(pl(0) | (pl(1) << 8)));
-		m_ports[1] = u16(~(pl(2) | (pl(3) << 8)));
-	}
+	// MAME wwfmania ports: IN0 = joysticks + punch / block / power punch,
+	// IN1 = kick / power kick (P1 bits 0-1, P2 bits 4-5); two players only
+	m_ports[0] = u16(~(pl(0) | (pl(1) << 8)));
+	u16 k = 0;
+	if (in.p[0].kick) k |= 0x01;
+	if (in.p[0].power_kick) k |= 0x02;
+	if (in.p[1].kick) k |= 0x10;
+	if (in.p[1].power_kick) k |= 0x20;
+	m_ports[1] = u16(~k);
 	u16 v = 0;
 	if (in.p[0].coin) v |= 0x0001;
 	if (in.p[1].coin) v |= 0x0002;
@@ -226,7 +212,7 @@ void wunit_machine::set_inputs(const cabinet_inputs &in)
 
 void wunit_machine::set_dips(const dip_settings &d)
 {
-	u16 v = m_wwf ? 0x7ffd : 0x7f7d;
+	u16 v = 0x7ffd;   // WWF DSW defaults (MAME wwfmania input ports)
 	if (d.test_switch) v &= ~0x0001;
 	if (d.powerup_test) v |= 0x0002;
 	v &= ~0x0c00;
@@ -383,7 +369,7 @@ void wunit_machine::write16(offs_t a, u16 data, u16 mask)
 	if (IN_RANGE(a, 0x01600000, 0x0160001f)) { if (WOFF(a, 0x01600000) == 0 && (mask & 0xff)) pic_write(u8(data)); return; }
 	if (IN_RANGE(a, 0x01680000, 0x0168001f)) { if (WOFF(a, 0x01680000) == 0 && (mask & 0xff)) m_dcs.data_w(data & 0xff); return; }
 	// WWF: a write to the first I/O word selects the I/O address shuffle (MAME init_wwfmania)
-	if (m_wwf && IN_RANGE(a, 0x01800000, 0x0180000f)) { wwf_io_shuffle_w(data); return; }
+	if (IN_RANGE(a, 0x01800000, 0x0180000f)) { wwf_io_shuffle_w(data); return; }
 	if (IN_RANGE(a, 0x01800000, 0x0187ffff))
 	{
 		offs_t o = m_ioshuffle[WOFF(a, 0x01800000) % 16] % 8;
@@ -420,14 +406,14 @@ std::string wunit_machine::attach_recomp(const rc_module *m)
 	return {};
 }
 
-bool wunit_machine::cheat_read(u32 a, u16 &v)
+bool wunit_machine::ram_read(u32 a, u16 &v)
 {
 	if (IN_RANGE(a, 0x01000000, 0x013fffff)) { v = m_ram[WOFF(a, 0x01000000)]; return true; }
 	if (IN_RANGE(a, 0x01400000, 0x0145ffff)) { v = m_nvram[WOFF(a, 0x01400000)]; return true; }
 	return false;
 }
 
-bool wunit_machine::cheat_write(u32 a, u16 data, u16 mask)
+bool wunit_machine::ram_write(u32 a, u16 data, u16 mask)
 {
 	u16 *r = nullptr;
 	if (IN_RANGE(a, 0x01000000, 0x013fffff)) r = &m_ram[WOFF(a, 0x01000000)];

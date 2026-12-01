@@ -29,8 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 -------------------------------------------------------------------------------
 Third-party code included in src/ keeps its own licence:
-  src/mame (MAME CPU cores, OKI ADPCM)  BSD-3-Clause, copyright the MAME authors
-  src/mame/ymfm                         BSD-3-Clause, copyright Aaron Giles
+  src/mame (MAME CPU cores)             BSD-3-Clause, copyright the MAME authors
   src/third_party/miniz                 MIT / Unlicense, see the file headers
   src/third_party/stb (stb_truetype)    public domain / MIT
   src/third_party/fonts                 SIL Open Font License 1.1 (OFL-*.txt):
