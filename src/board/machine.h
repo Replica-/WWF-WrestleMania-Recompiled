@@ -61,4 +61,17 @@ public:
 	// debugging / tests: 16-bit access to work RAM and CMOS only (bit addresses); false outside them
 	virtual bool ram_read(u32 bitaddr, u16 &v) { (void)bitaddr; (void)v; return false; }
 	virtual bool ram_write(u32 bitaddr, u16 data, u16 mask) { (void)bitaddr; (void)data; (void)mask; return false; }
+	// the game's camera when frame() was taken: the world position of the screen's top left
+	// corner in pixels, with the fraction the game keeps (the picture is drawn at the whole
+	// pixels, rounded down). false when the program's camera variable is not known.
+	virtual bool camera(double &x, double &y) const { (void)x; (void)y; return false; }
+	// frames between a camera() value and the picture drawn with it (the game draws into one
+	// page while it shows the other)
+	virtual int camera_lag() const { return 0; }
+	// the part of the picture drawn at a fixed place on the screen (the status bar), which does
+	// not move with the camera; false if none
+	virtual bool hud_rect(int &x0, int &y0, int &x1, int &y1) const { (void)x0; (void)y0; (void)x1; (void)y1; return false; }
+	// show the game's dithered see-through effects (shadows) as real half-transparent ones;
+	// picture only, the game runs the same
+	virtual void set_translucent_shadows(bool on) { (void)on; }
 };

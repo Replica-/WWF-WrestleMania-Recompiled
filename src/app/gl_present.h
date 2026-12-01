@@ -4,18 +4,27 @@
 #include <cstdint>
 #include <string>
 
+#include "smooth_cam.h"   // picture_shift
+
 class gl_presenter
 {
 public:
 	bool init(SDL_Window *win, std::string &err);   // window must have SDL_WINDOW_OPENGL
 	void shutdown();
 	bool ok() const { return m_ok; }
+	// buffer swap waits for the display refresh (true) or not (false: the game paces itself)
+	void set_vsync(bool on);
+	bool vsync() const { return m_vsync; }
 	// draws pixels (ARGB8888, may be null) into the output area; integer = vertical scale is a
-	// whole number; then the UI layer (premultiplied ARGB, window size, may be null) on top
+	// whole number; then the UI layer (premultiplied ARGB, window size, may be null) on top.
+	// shift (may be null): see picture_shift. upload_px / upload_ui = false reuse the picture /
+	// menu layer uploaded last time (unchanged since)
 	void present(const uint32_t *px, int w, int h, int shader, bool integer, float scan_strength, float aspect,
-	             const uint32_t *ui = nullptr, int uw = 0, int uh = 0);
+	             const uint32_t *ui = nullptr, int uw = 0, int uh = 0, const picture_shift *shift = nullptr,
+	             bool upload_px = true, bool upload_ui = true);
 private:
 	bool m_ok = false;
+	bool m_vsync = false;
 	SDL_Window *m_win = nullptr;
 	SDL_GLContext m_ctx = nullptr;
 	unsigned m_tex = 0, m_uitex = 0, m_ui_prog = 0;

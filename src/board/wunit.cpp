@@ -41,7 +41,17 @@ wunit_machine::wunit_machine(wunit_roms roms, bool wide)
 
 	m_video.set_gfx_rom_large(true);
 	m_video.set_keep_pal_bit15(true);
-	if (m_wide) m_video.set_big_vram(true);     // WWF widescreen: the game draws a 640 x 302 screen
+	if (m_wide)
+	{
+		// WWF widescreen: the game draws a 640 x 302 screen. With the board's blitter (41 ns a
+		// pixel) the 1.9 times bigger screen often takes longer than a frame to draw, and the
+		// game shows each picture twice (43.7% of the fight frames, about 27 pictures a second
+		// while the camera pans: cattest CAMLOG). A blitter as much faster as the screen is
+		// bigger (41 * 400*254 / (640*302) = 21.5 ns) draws it in the board's time again.
+		m_video.set_big_vram(true);
+		m_video.set_dma_ns_per_pixel(21);
+	}
+	if (const char *ns = std::getenv("WWF_DMA_NS")) m_video.set_dma_ns_per_pixel(u32(std::atoi(ns)));   // tests
 	// tests: WWF_HOLE_CHECK=1 finds fight pixels the game did not draw (status(), stderr)
 	m_hole_check = m_wide && std::getenv("WWF_HOLE_CHECK") != nullptr;
 	m_video.start(m_roms.gfx.data(), m_roms.gfx.size());
@@ -50,7 +60,37 @@ wunit_machine::wunit_machine(wunit_roms roms, bool wide)
 	m_dcs.start(m_roms.dcs, m_mixer);
 
 	m_frame.assign(size_t(m_vis_w) * m_vis_h, 0);
+	find_camera();
 	reset();
+}
+
+// The display code (DISPLAY.ASM, before the object list is drawn) reads the camera:
+//   movi WORLDTLX,b0 / move *b0+,b3,L / move *b0+,b4,L / srl 16,b3 / movx b3,b4
+// The words around the address are the same in every build of it, so the address is found
+// by them (rev 1.30 and the widescreen patch of it: 0x01000130).
+void wunit_machine::find_camera()
+{
+	static const u16 tail[] = { 0x9613, 0x9614, 0x2e13, 0xec74 };
+	const std::vector<u8> &p = m_roms.program;
+	size_t n = p.size() / 2;
+	auto word = [&](size_t i) { return u16(p[i * 2] | (p[i * 2 + 1] << 8)); };
+	for (size_t i = 0; i + 7 <= n; i++)
+	{
+		if (word(i) != 0x09f0) continue;                   // movi IL,b0
+		bool ok = true;
+		for (size_t k = 0; k < 4 && ok; k++) ok = word(i + 3 + k) == tail[k];
+		if (!ok) continue;
+		u32 a = u32(word(i + 1)) | (u32(word(i + 2)) << 16);
+		if (a >= 0x01000000 && a <= 0x013fffc0 && (a & 15) == 0) { m_cam_addr = a; return; }
+	}
+}
+
+bool wunit_machine::camera(double &x, double &y) const
+{
+	if (!m_cam_addr || !m_cam_view) return false;
+	x = double(m_cam_x) / 65536.0;
+	y = double(m_cam_y) / 65536.0;
+	return true;
 }
 
 wunit_machine::~wunit_machine() = default;
@@ -83,6 +123,12 @@ void wunit_machine::capture_frame()
 	screen_device &scr = m_machine.screen();
 	const rectangle &vis = scr.visible_area();
 	int w = vis.width(), h = vis.height();
+	if (m_cam_addr)
+	{
+		size_t i = (m_cam_addr - 0x01000000) >> 4;
+		m_cam_x = s32(u32(m_ram[i]) | (u32(m_ram[i + 1]) << 16));
+		m_cam_y = s32(u32(m_ram[i + 2]) | (u32(m_ram[i + 3]) << 16));
+	}
 	if (m_wide)
 	{
 		// WWF widescreen: the game (widescreen build, tools/wwf/widescreen.py) draws a
@@ -92,13 +138,20 @@ void wunit_machine::capture_frame()
 		w = WIDE_W; h = WIDE_H;
 		if (w != m_vis_w || h != m_vis_h) { m_vis_w = w; m_vis_h = h; m_frame.assign(size_t(w) * h, 0); }
 		int base = m_video.display_row(vis.min_y) >= 128 ? WIDE_PAGE1 : 0;
-		if (wide_full_now())
+		m_cam_view = wide_full_now();
+		if (m_cam_view)
 		{
 			for (int y = 0; y < h; y++)
 			{
 				const u16 *src = m_video.big_row(base + y);
 				u32 *dst = &m_frame[size_t(y) * w];
 				for (int x = 0; x < w; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+				if (m_video.translucent())
+					for (int x = 0; x < w; x++)
+					{
+						u16 bg, col;
+						if (m_video.translucent_at(m_video.big_index(base + y, x), src[x], bg, col)) dst[x] = mix(bg, col);
+					}
 			}
 			if (m_hole_check)
 			{
@@ -149,8 +202,15 @@ void wunit_machine::capture_frame()
 				const u16 *src = m_video.big_row(base + y) + WIDE_PAD;
 				u32 *dst = &m_frame[size_t(y + oy) * w + WIDE_PAD];
 				for (int x = 0; x < 400; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+				if (m_video.translucent())
+					for (int x = 0; x < 400; x++)
+					{
+						u16 bg, col;
+						if (m_video.translucent_at(m_video.big_index(base + y, x + WIDE_PAD), src[x], bg, col)) dst[x] = mix(bg, col);
+					}
 			}
 		}
+		m_video.next_frame();
 		m_frames++;
 		return;
 	}
@@ -167,9 +227,25 @@ void wunit_machine::capture_frame()
 		// WWF's boot screen relies on it to hide a "LEVEL 1 SECURITY CHECK" line that only
 		// bootleg boards display (DIAG.ASM POWERCMOS: "won't show up ... only on pirate hardware").
 		for (int x = 0; x < w; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+		if (m_video.translucent())
+			for (int x = 0; x < w; x++)
+			{
+				u16 bg, col;
+				if (m_video.scan_translucent(vis.min_y + y, vis.min_x + x, bg, col)) dst[x] = mix(bg, col);
+			}
 	}
+	m_video.next_frame();
 	m_frames++;
 }
+
+// half the background colour and half the dither's (translucent shadows)
+u32 wunit_machine::mix(u16 bg, u16 col) const
+{
+	u32 a = (bg & 0x8000) ? 0 : m_pens[bg & 0x7fff], b = (col & 0x8000) ? 0 : m_pens[col & 0x7fff];
+	return 0xff000000u | (((a & 0xfefefeu) + (b & 0xfefefeu)) >> 1);
+}
+
+void wunit_machine::set_translucent_shadows(bool on) { m_video.set_translucent(on); }
 
 void wunit_machine::set_inputs(const cabinet_inputs &in)
 {

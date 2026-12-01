@@ -54,6 +54,17 @@ public:
 	u64 interpreted_instructions() const override { return m_maincpu.rc_interpreted; }
 	bool ram_read(u32 a, u16 &v) override;
 	bool ram_write(u32 a, u16 data, u16 mask) override;
+	bool camera(double &x, double &y) const override;
+	void set_translucent_shadows(bool on) override;
+	// measured with cattest CAMLOG: a picture shows the camera of two frames before
+	int camera_lag() const override { return 2; }
+	// the status bar (names, energy bars, clock): the top 46 lines of the original 400 pixel
+	// wide screen, which is centred in the widescreen picture
+	bool hud_rect(int &x0, int &y0, int &x1, int &y1) const override
+	{
+		x0 = (m_vis_w - 400) / 2; x1 = x0 + 400; y0 = 0; y1 = 46;
+		return true;
+	}
 	cpu_device *soundcpu() override { return &m_dcs.cpu(); }
 
 private:
@@ -97,6 +108,14 @@ private:
 	bool m_hole_check = false;
 	u32 m_hole_frames = 0, m_skip_frames = 0, m_mark_offscreen = 0;
 	u8 m_ioshuffle[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7 };
+
+	// the camera (WORLDTLX then WORLDTLY, 16.16 each) when the last frame was captured; the
+	// address comes from the program's display code (find_camera), 0 when it is not there
+	u32 m_cam_addr = 0;
+	s32 m_cam_x = 0, m_cam_y = 0;
+	bool m_cam_view = true;       // the picture is the camera's view (widescreen: a match)
+	void find_camera();
+	u32 mix(u16 bg, u16 col) const;
 
 	std::vector<u32> m_frame;
 	int m_vis_w = 400, m_vis_h = 254;

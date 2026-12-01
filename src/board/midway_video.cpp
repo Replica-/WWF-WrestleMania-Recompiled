@@ -3,6 +3,8 @@
 // Zsolt Vasvari, Ernesto Corvi, Aaron Giles). Drawing code is MAME's, verbatim.
 #include "midway_video.h"
 #include "midtunit_v.ipp"
+#include <algorithm>
+#include <cstring>
 
 void midtunit_video_device::start(const u8 *gfxrom, size_t gfxrom_size)
 {
@@ -122,11 +124,17 @@ void midtunit_video_device::to_shiftreg(offs_t address, u16 *shiftreg)
 void midtunit_video_device::from_shiftreg(offs_t address, u16 *shiftreg)
 {
 	u32 idx = std::min<u32>(address >> 3, 0x80000 - 1024);
-	if (!m_big) { memcpy(&m_local_videoram[idx], shiftreg, 2 * 512 * sizeof(u16)); return; }
+	if (!m_big)
+	{
+		memcpy(&m_local_videoram[idx], shiftreg, 2 * 512 * sizeof(u16));
+		if (m_translucent) std::fill_n(&m_tr_stamp[idx], 1024, 0u);   // page erase: no dithers left
+		return;
+	}
 	size_t row = idx >> 9;
 	for (int k = 0; k < 2; k++)
 	{
 		u16 *dst = &m_local_videoram[(row + k) * BIG_PITCH];
+		if (m_translucent) std::fill_n(&m_tr_stamp[(row + k) * BIG_PITCH], size_t(BIG_PITCH), 0u);
 		if (memcmp(shiftreg + k * 512, &m_big_sr[k * BIG_PITCH], 512 * sizeof(u16)) == 0)
 			memcpy(dst, &m_big_sr[k * BIG_PITCH], BIG_PITCH * sizeof(u16));
 		else
@@ -412,28 +420,151 @@ void midtunit_video_device::dma_w(offs_t offset, u16 data, u16 mem_mask)
 		m_dma_state.endskip = m_dma_register[DMA_LRSKIP];
 	}
 
+	if (m_translucent && dither_candidate(gfxoffset))
+		draw_dither(command, bpp, gfxoffset);
+	else
+		draw(command, bpp);
+	if (m_dma_state.xstep == 0x100 && m_dma_state.ystep == 0x100)
+		pixels = m_dma_state.width * m_dma_state.height;
+	else if (m_dma_state.xstep && m_dma_state.ystep)
+		pixels = ((m_dma_state.width << 8) / m_dma_state.xstep) * ((m_dma_state.height << 8) / m_dma_state.ystep);
+	else
+		pixels = 0;
+
+skipdma:
+	m_dma_timer->adjust(attotime::from_nsec(s64(m_dma_ns) * pixels));
+}
+
+void midtunit_video_device::draw(int command, int bpp)
+{
+	int const i = (command & 0x1f) * 8 + bpp;
 	if (m_dma_state.xstep == 0x100 && m_dma_state.ystep == 0x100)
 	{
-		if (command & 0x80)
-			((this)->*(m_dma_draw_skip_noscale[(command & 0x1f) * 8 + bpp]))();
-		else
-			((this)->*(m_dma_draw_noskip_noscale[(command & 0x1f) * 8 + bpp]))();
-		pixels = m_dma_state.width * m_dma_state.height;
+		if (command & 0x80) ((this)->*(m_dma_draw_skip_noscale[i]))();
+		else ((this)->*(m_dma_draw_noskip_noscale[i]))();
 	}
 	else
 	{
-		if (command & 0x80)
-			((this)->*(m_dma_draw_skip_scale[(command & 0x1f) * 8 + bpp]))();
-		else
-			((this)->*(m_dma_draw_noskip_scale[(command & 0x1f) * 8 + bpp]))();
-		if (m_dma_state.xstep && m_dma_state.ystep)
-			pixels = ((m_dma_state.width << 8) / m_dma_state.xstep) * ((m_dma_state.height << 8) / m_dma_state.ystep);
-		else
-			pixels = 0;
+		if (command & 0x80) ((this)->*(m_dma_draw_skip_scale[i]))();
+		else ((this)->*(m_dma_draw_noskip_scale[i]))();
 	}
+}
 
-skipdma:
-	m_dma_timer->adjust(attotime::from_nsec(41 * pixels));
+// ---------------------------------------------------------------------------
+// Translucent dither (set_translucent): the game fakes see-through effects (the wrestlers'
+// shadows) with one-colour checkerboard images, and moves them a pixel every other frame, so
+// that on an arcade monitor they blur into a half-dark patch. Each image is checked the first
+// time it is drawn: the video RAM rows it covers are compared before and after the blit. A
+// one-colour checkerboard is marked as a dither, and every time it is drawn its area (each
+// row from its first to its last pixel, widened to whole pixel pairs so the one-pixel shake
+// does not show) is recorded with the colour that was under it. The video RAM keeps what the
+// game drew (the game runs exactly as before); the picture shows those pixels, if nothing
+// was drawn over them since, as half the background colour and half the dither's colour.
+// ---------------------------------------------------------------------------
+
+void midtunit_video_device::set_translucent(bool on)
+{
+	m_translucent = on;
+	if (!on) return;
+	size_t const n = m_big ? size_t(BIG_PITCH) * BIG_ROWS : 0x100000 / 2;
+	if (m_tr_stamp.size() != n) { m_tr_stamp.assign(n, 0); m_tr_bg.assign(n, 0); m_tr_col.assign(n, 0); }
+	if (m_scan_col.empty()) { m_scan_bg.assign(512 * 512, 0); m_scan_col.assign(512 * 512, 0); }
+}
+
+bool midtunit_video_device::dither_candidate(u32 gfxoffset)
+{
+	auto it = m_dither.find(gfxoffset);
+	if (it != m_dither.end()) return it->second;
+	// only small images are looked at (shadows are about 60 x 15)
+	int const w = m_dma_state.width, h = m_dma_state.height;
+	return w > 0 && h > 0 && w <= 256 && h <= 96 && m_dma_state.xstep >= 0x80 && m_dma_state.ystep >= 0x80;
+}
+
+bool midtunit_video_device::translucent_at(size_t idx, u16 cur, u16 &bg, u16 &col) const
+{
+	if (idx >= m_tr_stamp.size()) return false;
+	u32 s = m_tr_stamp[idx];
+	if (!s || s + 3 < m_tr_now) return false;           // not marked in the last frames
+	if (cur != m_tr_bg[idx] && cur != m_tr_col[idx]) return false;   // drawn over since
+	bg = m_tr_bg[idx];
+	col = m_tr_col[idx];
+	return true;
+}
+
+void midtunit_video_device::draw_dither(int command, int bpp, u32 gfxoffset)
+{
+	size_t const pitch = m_big ? BIG_PITCH : 512;
+	int const rows = std::min<int>(int(m_ymask) + 1, ((m_dma_state.height << 8) / std::max<int>(1, m_dma_state.ystep)) + 2);
+	m_snap.resize(size_t(rows) * pitch);
+	m_snap_rows.resize(size_t(rows));
+	int sy = m_dma_state.ypos;
+	for (int r = 0; r < rows; r++)
+	{
+		m_snap_rows[size_t(r)] = sy;
+		std::memcpy(&m_snap[size_t(r) * pitch], &m_local_videoram[size_t(sy) * pitch], pitch * sizeof(u16));
+		sy = (m_dma_state.yflip ? sy - 1 : sy + 1) & int(m_ymask);
+	}
+	draw(command, bpp);
+
+	// what changed, row by row
+	auto found = m_dither.find(gfxoffset);
+	bool const known = found != m_dither.end();
+	int changed = 0, adjacent = 0, rows_hit = 0, flips = 0, prev_phase = -1;
+	u16 colour = 0;
+	bool one_colour = true;
+	for (int r = 0; r < rows; r++)
+	{
+		const u16 *before = &m_snap[size_t(r) * pitch];
+		const u16 *after = &m_local_videoram[size_t(m_snap_rows[size_t(r)]) * pitch];
+		int first = -1, last = -2;
+		for (size_t x = 0; x < pitch; x++)
+		{
+			if (before[x] == after[x]) continue;
+			if (changed == 0) colour = after[x];
+			else if (after[x] != colour) one_colour = false;
+			if (int(x) == last + 1) adjacent++;
+			if (first < 0) first = int(x);
+			last = int(x);
+			changed++;
+		}
+		if (first < 0) { prev_phase = -1; continue; }
+		rows_hit++;
+		if (prev_phase >= 0 && (first & 1) != prev_phase) flips++;
+		prev_phase = first & 1;
+	}
+	if (!known)
+	{
+		// a one-colour checkerboard: no two pixels side by side, rows alternating
+		bool dither = changed >= 12 && one_colour && adjacent * 10 <= changed && rows_hit >= 3 && flips * 10 >= (rows_hit - 1) * 7;
+		m_dither[gfxoffset] = dither;
+		if (!dither) return;
+	}
+	else if (!found->second || changed == 0)
+		return;
+
+	// record the area: each row from its first to its last pixel, in whole pixel pairs
+	for (int r = 0; r < rows; r++)
+	{
+		size_t const row = size_t(m_snap_rows[size_t(r)]) * pitch;
+		const u16 *before = &m_snap[size_t(r) * pitch];
+		const u16 *after = &m_local_videoram[row];
+		int first = -1, last = -1;
+		for (size_t x = 0; x < pitch; x++)
+			if (before[x] != after[x]) { if (first < 0) first = int(x); last = int(x); }
+		if (first < 0) continue;
+		first = std::max<int>(first & ~1, m_dma_state.leftclip);
+		last = std::min<int>({ last | 1, m_dma_state.rightclip, int(pitch) - 1 });
+		for (int x = first; x <= last; x++)
+		{
+			size_t const i = row + size_t(x);
+			u16 bg = before[x];
+			// over another dither drawn this frame: keep the colour under that one
+			if (m_tr_stamp[i] == m_tr_now && bg == m_tr_col[i]) bg = m_tr_bg[i];
+			m_tr_stamp[i] = m_tr_now;
+			m_tr_bg[i] = bg;
+			m_tr_col[i] = colour;
+		}
+	}
 }
 
 void midtunit_video_device::scanline_update(screen_device &screen, bitmap_ind16 &bitmap, int scanline, const tms340x0_device::display_params *params)
@@ -443,6 +574,19 @@ void midtunit_video_device::scanline_update(screen_device &screen, bitmap_ind16 
 	int coladdr = params->coladdr << 1;
 	u16 const pmask = m_keep_bit15 ? 0xffff : 0x7fff;
 	if (scanline >= 0 && scanline < 512) m_disp_row[scanline] = u16(params->rowaddr & 0x1ff);
+	if (m_translucent && !m_big && scanline >= 0 && scanline < 512)
+	{
+		// translucent dither: what each pixel of the line mixes (scan_translucent)
+		size_t const base = vidx((params->rowaddr << 9) & 0x3fe00);
+		u16 *sb = &m_scan_bg[size_t(scanline) * 512], *sc = &m_scan_col[size_t(scanline) * 512];
+		for (int x = params->heblnk; x < params->hsblnk && x < 512; x++)
+		{
+			size_t const i = base + (size_t(coladdr + (x - params->heblnk)) & 0x1ff);
+			u16 bg, col;
+			if (translucent_at(i, m_local_videoram[i], bg, col)) { sb[x] = bg; sc[x] = col; }
+			else sc[x] = 0;
+		}
+	}
 	for (int x = params->heblnk; x < params->hsblnk; x++)
 		dest[x] = src[coladdr++ & 0x1ff] & pmask;
 }

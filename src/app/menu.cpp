@@ -22,7 +22,7 @@ enum { K_ACTION, K_CHOICE, K_TOGGLE, K_SLIDER, K_BIND, K_INFO };
 enum
 {
 	R_RESUME, R_RESET, R_SHOT, R_TEST, R_LAUNCHER, R_QUIT,
-	R_SHADER, R_SCAN, R_ASPECT, R_INTEGER, R_FULL, R_VOLUME,
+	R_SHADER, R_SCAN, R_ASPECT, R_INTEGER, R_SMOOTH, R_SHADOWS, R_FULL, R_VOLUME,
 	R_PLAYER, R_BIND, R_HK_MENU, R_HK_SHADER, R_RESET_KEYS,
 	R_FREE, R_COUNTRY,
 	R_LANG, R_ROMDIR, R_RESCAN, R_RECOMP, R_ABOUT,
@@ -114,6 +114,14 @@ std::vector<app::row> app::page_rows(int page)
 			                 tr("Solo con el filtro Scanlines.", "Scanlines filter only."), false, m_cfg.scan_strength });
 			add(R_ASPECT, K_CHOICE, tr("Forma de la imagen", "Picture shape"), tr("4:3 como el monitor original, o estirada a panoramico (F7).", "4:3 like the original monitor, or stretched to widescreen (F7)."), aspect_name(m_cfg.aspect));
 			add(R_INTEGER, K_TOGGLE, tr("Escalado entero", "Integer scaling"), tr("Pixeles todos iguales (bandas a los lados); si no, llena la pantalla (F5).", "Every pixel the same size (bars at the sides); otherwise fills the screen (F5)."), "", m_cfg.integer_scale);
+			add(R_SMOOTH, K_TOGGLE, tr("Camara suave", "Smooth camera"),
+			    tr("Imagen a la frecuencia del monitor (vsync); el decorado sigue a la camara entre fotogramas. Sin ella: ~54.7 Hz como la placa (mejor con G-Sync / FreeSync).",
+			       "Picture at the monitor's refresh rate (vsync); the scenery follows the camera between game frames. Off: ~54.7 Hz like the board (best with G-Sync / FreeSync)."),
+			    "", m_cfg.smooth);
+			add(R_SHADOWS, K_TOGGLE, tr("Sombras suaves", "Soft shadows"),
+			    tr("Sombras semitransparentes en vez de la trama de cuadros que parpadea (pensada para un monitor de recreativa).",
+			       "Half-transparent shadows instead of the flickering checkerboard (made for an arcade monitor)."),
+			    "", m_cfg.soft_shadows);
 			add(R_FULL, K_TOGGLE, tr("Pantalla completa", "Fullscreen"), tr("Tambien con F11 o Alt+Intro.", "Also with F11 or Alt+Enter."), "", m_cfg.fullscreen);
 			r.push_back(row{ R_VOLUME, K_SLIDER, tr("Volumen", "Volume"), std::to_string(int(m_cfg.volume * 100 + 0.5f)) + "%", tr("Tambien con - y +.", "Also with - and +."), false, m_cfg.volume });
 			break;
@@ -182,6 +190,11 @@ void app::row_change(const row &r, int d)
 		case R_SCAN: m_cfg.scan_strength = std::clamp(m_cfg.scan_strength + 0.1f * fwd, 0.0f, 1.0f); if (!d && m_cfg.scan_strength >= 0.99f) m_cfg.scan_strength = 0; break;
 		case R_ASPECT: m_cfg.aspect = (m_cfg.aspect + fwd + 4) % 4; break;
 		case R_INTEGER: m_cfg.integer_scale = d ? d > 0 : !m_cfg.integer_scale; break;
+		case R_SMOOTH: m_cfg.smooth = d ? d > 0 : !m_cfg.smooth; break;
+		case R_SHADOWS:
+			m_cfg.soft_shadows = d ? d > 0 : !m_cfg.soft_shadows;
+			if (m_mach) m_mach->set_translucent_shadows(m_cfg.soft_shadows);
+			break;
 		case R_FULL: m_cfg.fullscreen = d ? d > 0 : !m_cfg.fullscreen; apply_fullscreen(); break;
 		case R_VOLUME: m_cfg.volume = std::clamp(m_cfg.volume + 0.1f * fwd, 0.0f, 1.0f); if (!d && m_cfg.volume >= 0.99f) m_cfg.volume = 0; break;
 		case R_PLAYER: m_ctrl_player = (m_ctrl_player + fwd + PLAYERS) % PLAYERS; break;

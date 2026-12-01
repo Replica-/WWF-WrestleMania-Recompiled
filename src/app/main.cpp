@@ -45,8 +45,9 @@ void config::reset_keys()
 		// up down left right / punch block power punch / kick power kick / start coin
 		// P1: WASD + the Ins/Home/PgUp, Del/End/PgDn block laid out like the WWF panel:
 		//     Ins punch, Home block, PgUp power punch; Del kick, PgDn power kick.
-		// Start and coin on one key (1 / 2): it drops a coin, then presses start (gather_inputs)
-		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_INSERT, SDL_SCANCODE_HOME, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_DELETE, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_1, SDL_SCANCODE_1 },
+		// P1: Enter is start and 1 is coin. P2: start and coin on one key (2): it drops a coin,
+		//     then presses start (gather_inputs)
+		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_INSERT, SDL_SCANCODE_HOME, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_DELETE, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_RETURN, SDL_SCANCODE_1 },
 		{ SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_2, SDL_SCANCODE_2 },
 		{ SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6, SDL_SCANCODE_KP_0, SDL_SCANCODE_KP_PERIOD, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_KP_PLUS, SDL_SCANCODE_KP_MINUS, SDL_SCANCODE_3, SDL_SCANCODE_7 },
 		// (not P: it opens the pause menu)
@@ -154,7 +155,11 @@ static void save_config(const std::string &path, config &c)
 	  << "\n\n[video]\nscale=" << c.scale << "\nfullscreen=" << c.fullscreen
 	  << "\n# shader: 0 nitido, 1 suavizado, 2 scanlines, 3 CRT, 4 CRT curvo\nshader=" << c.shader
 	  << "\n# aspect: 0 = 4:3 original, 1 = 16:9, 2 = 16:10, 3 = llenar ventana\naspect=" << c.aspect << "\ninteger_scale=" << c.integer_scale
-	  << "\nscanline_strength=" << c.scan_strength << "\n# opengl=0 usa el renderizador SDL basico (sin shaders)\nopengl=" << c.use_opengl
+	  << "\nscanline_strength=" << c.scan_strength
+	  << "\n# smooth_camera=1: present every display refresh (vsync) and move the picture with the camera between game frames;"
+	     "\n# 0: one present per game frame (~54.7 Hz, best with G-Sync / FreeSync)\nsmooth_camera=" << c.smooth
+	  << "\n# soft_shadows=1: half-transparent shadows; 0: the arcade's checkerboard\nsoft_shadows=" << c.soft_shadows
+	  << "\n# opengl=0 usa el renderizador SDL basico (sin shaders)\nopengl=" << c.use_opengl
 	  << "\n\n[audio]\nvolume=" << c.volume
 	  << "\n\n[red]\nport=" << c.net_port << "\ninput_delay=" << c.net_delay << "\nlast_host=" << c.net_host
 	  << "\n\n[dips]\nfree_play=" << c.dips.free_play
@@ -189,6 +194,8 @@ static void load_config(const std::string &path, config &c)
 		else if (k == "shader") c.shader = std::clamp(iv, 0, kNumShaders - 1);
 		else if (k == "aspect") c.aspect = std::clamp(iv, 0, 3);
 		else if (k == "integer_scale") c.integer_scale = iv != 0;
+		else if (k == "smooth_camera") c.smooth = iv != 0;
+		else if (k == "soft_shadows") c.soft_shadows = iv != 0;
 		else if (k == "scanline_strength") c.scan_strength = std::clamp(float(atof(v.c_str())), 0.0f, 1.0f);
 		else if (k == "opengl") c.use_opengl = iv != 0;
 		else if (k == "port") c.net_port = std::clamp(iv, 1024, 65535);
@@ -394,7 +401,7 @@ void app::fit_params(int ww, int wh, bool &integer, float &aspect) const
 }
 
 // the game picture (with the shader) and the menu layer on top; either may be missing
-void app::present(const u32 *px, int w, int h, const ui_canvas *ui)
+void app::present(const u32 *px, int w, int h, const ui_canvas *ui, const picture_shift *shift, bool upload_px, bool upload_ui)
 {
 	if (m_shot && ui && getenv("WWF_SHOT_UI")) save_screenshot(ui->px.data(), ui->w, ui->h);   // tests: the menu layer
 	else if (m_shot && px) save_screenshot(px, w, h);
@@ -410,7 +417,7 @@ void app::present(const u32 *px, int w, int h, const ui_canvas *ui)
 		SDL_GL_GetDrawableSize(m_win, &gw, &gh);
 		fit_params(gw, gh, integer, aspect);
 		m_gl.present(px, w, h, m_cfg.shader, integer, m_cfg.scan_strength, aspect,
-		             ui ? ui->px.data() : nullptr, ui ? ui->w : 0, ui ? ui->h : 0);
+		             ui ? ui->px.data() : nullptr, ui ? ui->w : 0, ui ? ui->h : 0, shift, upload_px, upload_ui);
 		return;
 	}
 	int ww, wh;
@@ -703,6 +710,7 @@ bool app::start_game(int index, bool net_client)
 		SDL_SetWindowTitle(m_win, "WWF WrestleMania Recompiled");
 		return false;
 	}
+	m_mach->set_translucent_shadows(m_cfg.soft_shadows);
 	m_version = m_cat->version_label(g);
 	if (!net_client)
 	{
@@ -717,6 +725,8 @@ bool app::start_game(int index, bool net_client)
 	m_menu_open = false;
 	m_screen = screen::game;
 	m_next_frame = 0;
+	m_scam.reset();
+	m_pic_new = true;
 	SDL_SetWindowTitle(m_win, (std::string(g.title) + (m_net_game ? tr("   [EN RED]", "   [ONLINE]") : "")).c_str());
 	if (m_audio) SDL_ClearQueuedAudio(m_audio);
 	if (!m_net_game)
@@ -809,6 +819,7 @@ bool app::game_step()
 	}
 	if (ran)
 	{
+		if (m_scam.track(*m_mach)) m_pic_new = true;
 		m_abuf.clear();
 		m_mach->take_audio(m_abuf);
 		if (m_audio && !m_abuf.empty())
@@ -832,6 +843,61 @@ static void pace_wait(double t)
 	double wait = t - now();
 	if (wait > 0.002) std::this_thread::sleep_for(std::chrono::duration<double>(wait - 0.002));
 	while (now() < t) std::this_thread::yield();
+}
+
+// The game loop with smooth camera: the buffer swap waits for each display refresh (vsync),
+// the game runs the frames that are due by its own clock (~54.7 Hz) and every refresh shows
+// the newest picture, moved with the camera (smooth_cam.h)
+void app::smooth_frame(double now, bool show_ui)
+{
+	double hz = m_menu_open ? 60.0 : m_mach->refresh_hz();
+	if (hz < 30 || hz > 120) hz = 60;
+	// first frame, or after a stall (window dragged, breakpoint): start again from now rather
+	// than run a burst of frames to catch up
+	if (m_next_frame <= 0 || now - m_next_frame > 0.25) m_next_frame = now;
+	bool stepped = false;
+	for (int n = 0; n < 4 && now >= m_next_frame; n++)
+	{
+		double t0 = double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency());
+		bool ran = game_step();
+		if (m_screen != screen::game || !m_mach) return;
+		double t_emu = double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency());
+		if (ran) frame_stats(t0, t_emu);
+		else m_scam.hold();           // paused (menu): the picture stays where it is
+		m_frame_time = m_next_frame;
+		m_next_frame += 1.0 / hz;
+		stepped = true;
+	}
+	// the menu layer is drawn again when a game frame was due (~55-60 times a second), and
+	// reused on the refreshes in between
+	static bool ui_shown = false;
+	const ui_canvas *ui = nullptr;
+	bool draw_ui = show_ui && (stepped || !ui_shown);
+	if (draw_ui) ui_draw(m_ui);
+	if (show_ui) ui = &m_ui;
+	ui_shown = show_ui;
+	picture_shift s = m_scam.shift(*m_mach, now - m_frame_time, m_mach->refresh_hz());
+	present(m_mach->frame(), m_mach->width(), m_mach->height(), ui, &s, m_pic_new, draw_ui);
+	m_pic_new = false;
+	// a driver that ignores vsync would spin: keep to 360 presents a second at most
+	double t = double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency());
+	if (t - m_last_present < 1.0 / 360) pace_wait(m_last_present + 1.0 / 360);
+	m_last_present = double(SDL_GetPerformanceCounter()) / double(SDL_GetPerformanceFrequency());
+	// WWF_FRAME_STATS: also the presents a second (the display's refresh rate with vsync)
+	static const bool stats = getenv("WWF_FRAME_STATS") != nullptr;
+	static double since = 0;
+	static int presents = 0;
+	if (stats)
+	{
+		if (since <= 0) since = m_last_present;
+		presents++;
+		if (m_last_present - since >= 5.0)
+		{
+			std::fprintf(stderr, "smooth camera: %.1f presents a second\n", presents / (m_last_present - since));
+			since = m_last_present;
+			presents = 0;
+		}
+	}
 }
 
 // WWF_FRAME_STATS=1: every 300 game frames, print to stderr the frame rate, the spread of the
@@ -890,6 +956,10 @@ void app::frame()
 	if (m_screen == screen::net && m_net.active()) net_lobby_step();
 	if (m_screen == screen::game && m_mach)
 	{
+		// smooth camera: local games with OpenGL and a working vsync (netplay keeps its own pacing)
+		bool smooth = m_cfg.smooth && m_gl.ok() && !m_net_game;
+		m_gl.set_vsync(smooth);
+		if (smooth && m_gl.vsync()) { smooth_frame(now, show_ui); return; }
 		bool ran = game_step();
 		if (m_screen != screen::game || !m_mach) return;
 		if (m_net_game && !ran)
@@ -916,6 +986,7 @@ void app::frame()
 		else if (wait < -0.1) m_next_frame = now;
 		return;
 	}
+	m_gl.set_vsync(false);
 	ui_draw(m_ui);
 	present(nullptr, 0, 0, &m_ui);
 	SDL_Delay(m_screen == screen::net ? 10 : 15);

@@ -2,6 +2,7 @@
 #include "gl_present.h"
 #include "shaders.h"
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 // minimal GL definitions (no system GL headers needed)
@@ -45,6 +46,7 @@ typedef void GLvoid;
 #define GL_BLEND 0x0BE2
 #define GL_ONE 1
 #define GL_ONE_MINUS_SRC_ALPHA 0x0303
+#define GL_SCISSOR_TEST 0x0C11
 
 #define GLFUNCS \
 	F(void, glGenTextures, (GLsizei, GLuint *)) \
@@ -82,7 +84,8 @@ typedef void GLvoid;
 	F(void, glActiveTexture, (GLenum)) \
 	F(void, glEnable, (GLenum)) \
 	F(void, glDisable, (GLenum)) \
-	F(void, glBlendFunc, (GLenum, GLenum))
+	F(void, glBlendFunc, (GLenum, GLenum)) \
+	F(void, glScissor, (GLint, GLint, GLsizei, GLsizei))
 
 #define F(ret, name, args) typedef ret (APIENTRY *PFN_##name) args; static PFN_##name p_##name;
 GLFUNCS
@@ -217,16 +220,24 @@ void gl_presenter::shutdown()
 		SDL_GL_DeleteContext(m_ctx);
 	}
 	m_ctx = nullptr;
+	m_vsync = false;
 	m_nprog = 0;
 	m_tex = m_uitex = m_ui_prog = 0;
 	m_tw = m_th = m_uw = m_uh = 0;
 	m_ok = false;
 }
 
+void gl_presenter::set_vsync(bool on)
+{
+	if (!m_ctx || on == m_vsync) return;
+	// on: the loop presents once per display refresh and the buffer swap waits for it
+	m_vsync = SDL_GL_SetSwapInterval(on ? 1 : 0) == 0 ? on : false;
+}
+
 static const float kQuad[] = { -1, -1, 0, 1, 1, -1, 1, 1, -1, 1, 0, 0, 1, 1, 1, 0 };
 
 void gl_presenter::present(const uint32_t *px, int w, int h, int shader, bool integer, float scan_strength, float aspect,
-                           const uint32_t *ui, int uw, int uh)
+                           const uint32_t *ui, int uw, int uh, const picture_shift *shift, bool upload_px, bool upload_ui)
 {
 	if (!m_ok) return;
 	int ww, wh;
@@ -262,9 +273,9 @@ void gl_presenter::present(const uint32_t *px, int w, int h, int shader, bool in
 		else
 			p_glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w2, h2, GL_RGBA, GL_UNSIGNED_BYTE, conv.data());
 	};
-	auto quad = [&]() {
-		p_glVertexAttribPointer(0, 2, GL_FLOAT, 0, 16, kQuad);
-		p_glVertexAttribPointer(1, 2, GL_FLOAT, 0, 16, kQuad + 2);
+	auto quad = [&](const float *q = kQuad) {
+		p_glVertexAttribPointer(0, 2, GL_FLOAT, 0, 16, q);
+		p_glVertexAttribPointer(1, 2, GL_FLOAT, 0, 16, q + 2);
 		p_glEnableVertexAttribArray(0);
 		p_glEnableVertexAttribArray(1);
 		p_glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -272,8 +283,13 @@ void gl_presenter::present(const uint32_t *px, int w, int h, int shader, bool in
 	if (px)
 	{
 		shader = std::clamp(shader, 0, m_nprog - 1);
-		to_rgba(px, size_t(w) * h, true);
-		upload(m_tex, m_tw, m_th, w, h);
+		if (upload_px || w != m_tw || h != m_th)
+		{
+			to_rgba(px, size_t(w) * h, true);
+			upload(m_tex, m_tw, m_th, w, h);
+		}
+		else
+			p_glBindTexture(GL_TEXTURE_2D, m_tex);
 		int x, y, dw, dh;
 		output_rect(ww, wh, w, h, integer, aspect, x, y, dw, dh);
 		p_glViewport(x, wh - y - dh, dw, dh);
@@ -284,12 +300,37 @@ void gl_presenter::present(const uint32_t *px, int w, int h, int shader, bool in
 		p_glUniform2f(p_glGetUniformLocation(p, "u_out"), float(dw), float(dh));
 		float opt = shader == 2 ? scan_strength : shader == 4 ? 1.0f : 0.0f;
 		p_glUniform1f(p_glGetUniformLocation(p, "u_opt"), opt);
-		quad();
+		if (shift && (shift->dx != 0 || shift->dy != 0))
+		{
+			// the picture moved by (dx, dy) game pixels: sample (dx, dy) further back. The edge
+			// the move uncovers (under a pixel or two) repeats the edge pixels (clamp to edge).
+			float du = shift->dx / float(w), dv = shift->dy / float(h), q[16];
+			for (int i = 0; i < 16; i += 4) { q[i] = kQuad[i]; q[i + 1] = kQuad[i + 1]; q[i + 2] = kQuad[i + 2] - du; q[i + 3] = kQuad[i + 3] - dv; }
+			quad(q);
+			// the status bar is drawn where the screen is, not the camera: draw that part again
+			// without the move
+			if (shift->x1 > shift->x0 && shift->y1 > shift->y0)
+			{
+				int sx0 = x + int(std::lround(double(shift->x0) * dw / w)), sx1 = x + int(std::lround(double(shift->x1) * dw / w));
+				int sy0 = y + int(std::lround(double(shift->y0) * dh / h)), sy1 = y + int(std::lround(double(shift->y1) * dh / h));
+				p_glEnable(GL_SCISSOR_TEST);
+				p_glScissor(sx0, wh - sy1, sx1 - sx0, sy1 - sy0);
+				quad();
+				p_glDisable(GL_SCISSOR_TEST);
+			}
+		}
+		else
+			quad();
 	}
 	if (ui)
 	{
-		to_rgba(ui, size_t(uw) * uh, false);
-		upload(m_uitex, m_uw, m_uh, uw, uh);
+		if (upload_ui || uw != m_uw || uh != m_uh)
+		{
+			to_rgba(ui, size_t(uw) * uh, false);
+			upload(m_uitex, m_uw, m_uh, uw, uh);
+		}
+		else
+			p_glBindTexture(GL_TEXTURE_2D, m_uitex);
 		p_glViewport(0, 0, ww, wh);
 		p_glEnable(GL_BLEND);
 		p_glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

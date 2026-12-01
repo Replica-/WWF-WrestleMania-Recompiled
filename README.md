@@ -53,6 +53,19 @@ CRC32 and extracts what the game needs when it starts. A build from source
   (pixel perfect) scaling; 4:3, 16:9, 16:10 or fill
 * Online play for 2 players: lockstep over UDP, with ROM fingerprint and desync detection
 * NVRAM, screenshots (F12), extra ROM folder, even frame pacing at the board's ~54.7 Hz
+* **Smooth camera** (Video menu, on by default; `smooth_camera` in `wwf_recomp.ini`): the
+  picture is presented at every display refresh (vsync) while the game keeps its own ~54.7 Hz
+  clock, and between game frames the scenery moves with the game's camera, by fractions of a
+  pixel. At 120 Hz a pan no longer steps 2, 2, 3 refreshes at a time: in a headless replay
+  (`cattest SMOOTHTEST=120`) the median error of the scenery's step per refresh falls from
+  0.77 to 0.01 pixels. The wrestlers still move at the game's rate; the status bar stays put.
+  Off: one present per game frame, the best choice with G-Sync / FreeSync. Not used online.
+* **Soft shadows** (Video menu, on by default; `soft_shadows`): the arcade draws the
+  wrestlers' shadows as a one-colour checkerboard moved a pixel every other frame, which blurs
+  into a half-dark patch on an arcade monitor but flickers as a dot pattern on a sharp screen.
+  The blitter recognises such images (`midway_video.cpp`, translucent dither) and the picture
+  shows their area as half background, half shadow colour. Picture only: the video RAM and the
+  game are unchanged (RAM and PC identical on every frame with it on or off).
 
 ## Static recompilation (from your ROMs)
 
@@ -128,6 +141,12 @@ picture needs both a bigger (emulated) frame buffer and a game that draws into i
   * the getup ("RECOVER") meters park and slide in 120 pixels further out;
   * the display-object pool (700 instead of 350) and the main blitter queue move to unused RAM
     above the game's variables, for the extra background blocks a bigger screen needs.
+* **Blitter speed**: the board's blitter takes 41 ns a pixel, and the game waits for it. With
+  1.9 times the pixels the widescreen fight often took longer than a frame to draw, so the game
+  showed 43.7% of its pictures twice (about 27 new pictures a second during a pan). In
+  widescreen the blitter takes 21 ns a pixel (41 x 400·254 / 640·302), and pictures repeated
+  in the middle of motion fall from 996 to 37 in a 5,000-frame run. The original game keeps 41
+  ns and is unchanged frame for frame.
 * Known limit: Royal Rumble entrants appear at the old screen edges (their start positions are
   short immediates that cannot grow without changing code size).
 
@@ -151,7 +170,8 @@ a full match and game over):
 | Move | W A S D | arrows | D-pad / left stick |
 | Punch / Block / Power punch | Ins / Home / PgUp | Z / X / C | A / B / X |
 | Kick / Power kick | Del / PgDn | B / N | Y / RB |
-| Start (drops a coin, then starts) | 1 | 2 | Start (coin: Back) |
+| Start | Enter | 2 (drops a coin, then starts) | Start |
+| Coin | 1 | 2 | Back |
 
 Two players, as on the cabinet. Everything can be remapped in the pause menu (Controls); the
 settings live in `wwf_recomp.ini` next to the program.

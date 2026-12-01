@@ -1,5 +1,6 @@
 // cattest.cpp - run a catalogue game headless with a scripted input pattern
 #include "games.h"
+#include "smooth_cam.h"
 #include "recomp/rc_abi.h"
 #include "cpu/tms34010/tms34010.h"
 #include <algorithm>
@@ -21,6 +22,8 @@ int main(int argc, char **argv)
 		auto m = cat.create(g, err);
 		if (!m) { printf("create failed: %s\n", err.c_str()); return 1; }
 		dip_settings d; m->set_dips(d); m->reset();
+		// SHADOWS=1: translucent shadows (the app's "soft shadows")
+		if (getenv("SHADOWS")) m->set_translucent_shadows(atoi(getenv("SHADOWS")) != 0);
 		// RCMOD=<module.so>: run with the statically recompiled program
 		if (const char *mod = getenv("RCMOD"))
 		{
@@ -101,6 +104,90 @@ int main(int argc, char **argv)
 							printf(" %zu-%zu", i + 1, j + 1);
 						}
 					printf("\n");
+				}
+			}
+			// CAMLOG=<file>: per frame the camera (machine::camera) and how far the picture moved
+			// since the previous frame (best match of a band of the crowd), to check which
+			// camera value a picture was drawn with
+			// SMOOTHTEST=<display Hz> (e.g. 120): also replays the frames on a display of that
+			// refresh rate, as the app's smooth camera (smooth_cam.h) presents them, and prints how
+			// evenly the scenery moves from refresh to refresh with and without it (from frame
+			// 1500); SMOOTHCSV=<file>: the scenery position at every refresh, both ways
+			const char *cl = getenv("CAMLOG"), *st = getenv("SMOOTHTEST");
+			if (cl || st)
+			{
+				static FILE *cf = cl ? fopen(cl, "w") : nullptr;
+				static std::vector<u32> prev;
+				double cx = 0, cy = 0;
+				bool has = m->camera(cx, cy);
+				int w = m->width(), h = m->height(), bx = 0, by = 0;
+				const u32 *cur = m->frame();
+				if (prev.size() == size_t(w) * h)
+				{
+					long best = -1;
+					for (int dy = -4; dy <= 4; dy++)
+						for (int dx = -6; dx <= 6; dx++)
+						{
+							long s = 0;
+							// content moved by (dx,dy): cur(x,y) == prev(x-dx,y-dy)
+							for (int y = h / 5; y < h / 2; y += 2)
+								for (int x = 40; x < w - 40; x += 2)
+								{
+									u32 a = cur[size_t(y) * w + x], b = prev[size_t(y - dy) * w + (x - dx)];
+									s += std::abs(int(a & 0xff) - int(b & 0xff)) + std::abs(int((a >> 8) & 0xff) - int((b >> 8) & 0xff)) + std::abs(int((a >> 16) & 0xff) - int((b >> 16) & 0xff));
+								}
+							if (best < 0 || s < best) { best = s; bx = dx; by = dy; }
+						}
+				}
+				bool same = prev.size() == size_t(w) * h && std::equal(prev.begin(), prev.end(), cur);
+				if (cf) fprintf(cf, "%d %d %.5f %.5f %d %d %d\n", f, has, cx, cy, bx, by, same);
+				prev.assign(cur, cur + size_t(w) * h);
+				if (st)
+				{
+					static smooth_camera sc;
+					static double scen = 0;                // scenery x in the picture (screen pixels)
+					static long j = 0;                     // display refresh number
+					static std::vector<double> o, s;       // scenery x seen at each refresh: plain, smooth
+					double hz = m->refresh_hz(), disp = std::max(30.0, atof(st));
+					sc.track(*m);
+					scen += bx;
+					// game frame f is due at f/hz; its picture is the newest one until (f+1)/hz
+					for (; j / disp < (f + 1) / hz; j++)
+					{
+						double t = j / disp;
+						if (t < f / hz || f <= 1500) continue;
+						picture_shift ps = sc.shift(*m, t - f / hz, hz);
+						o.push_back(scen);
+						s.push_back(scen + ps.dx);
+					}
+					if (f == frames && o.size() > 20)
+					{
+						// unevenness: how far each refresh's step is from the average step around it
+						// (13 refreshes), in game pixels; only where the scenery moves
+						auto judder = [&](const std::vector<double> &v, double &rms, double &worst, size_t &n) {
+							rms = worst = 0; n = 0;
+							for (size_t k = 7; k + 7 < v.size(); k++)
+							{
+								double avg = (v[k + 6] - v[k - 7]) / 13.0, step = v[k] - v[k - 1];
+								if (std::fabs(avg) < 0.2) continue;
+								double e = step - avg;
+								rms += e * e; worst = std::max(worst, std::fabs(e)); n++;
+							}
+							rms = n ? std::sqrt(rms / double(n)) : 0;
+						};
+						double r1, w1, r2, w2; size_t n1, n2;
+						judder(o, r1, w1, n1);
+						judder(s, r2, w2, n2);
+						printf("smooth test at %.0f Hz, %zu refreshes, scenery moving on %zu: step error rms %.3f max %.2f px plain, rms %.3f max %.2f px smooth camera\n",
+						       disp, o.size(), n1, r1, w1, r2, w2);
+						if (const char *csv = getenv("SMOOTHCSV"))
+							if (FILE *c = fopen(csv, "w"))
+							{
+								fprintf(c, "refresh,plain,smooth\n");
+								for (size_t k = 0; k < o.size(); k++) fprintf(c, "%zu,%.3f,%.3f\n", k, o[k], s[k]);
+								fclose(c);
+							}
+					}
 				}
 			}
 			if (f == stf) { auto *c = m->soundcpu(); printf("SND trace pos=%u:", c->m_trace_pos); if (getenv("SFIRST")) { for (u32 i = 0; i < c->m_trace_pos && i < 4096; i++) printf(" %x", str[i]); } else for (int i = 300; i > 0; i--) printf(" %x", str[(c->m_trace_pos - i) & 4095]); printf("\n"); }

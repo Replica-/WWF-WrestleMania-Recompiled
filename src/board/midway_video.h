@@ -4,6 +4,8 @@
 #pragma once
 #include "emu.h"
 #include "cpu/tms34010/tms34010.h"
+#include <unordered_map>
+#include <vector>
 
 class midtunit_video_device
 {
@@ -22,6 +24,28 @@ public:
 	// the machine builds its picture from it with big_row(). Call before start().
 	static constexpr int BIG_PITCH = 1024, BIG_ROWS = 1024;
 	void set_big_vram(bool big) { m_big = big; m_ymask = big ? 0x3ff : 0x1ff; }
+	// time the blitter takes per pixel (MAME: 41 ns). The game waits for each blit, so a
+	// bigger screen than the board's needs a faster blitter to finish a frame in time.
+	void set_dma_ns_per_pixel(u32 ns) { m_dma_ns = ns; }
+	// translucent dither (midway_video.cpp): one-colour checkerboard images (the shadows) are
+	// shown as a half-dark patch instead of the checkerboard. Picture only; the video RAM and
+	// the game are unchanged. Call after start().
+	void set_translucent(bool on);
+	bool translucent() const { return m_translucent; }
+	void next_frame() { m_tr_now++; }     // once per captured frame
+	// video RAM pixel idx (with its value cur) is inside a dither: mix colours bg and col
+	bool translucent_at(size_t idx, u16 cur, u16 &bg, u16 &col) const;
+	size_t big_index(int row, int x) const { return size_t(row & (BIG_ROWS - 1)) * BIG_PITCH + size_t(x); }
+	// the same for the pixel shown at (scanline, x) of the last scanline_update (board's video
+	// RAM size only); false outside dithers
+	bool scan_translucent(int scanline, int x, u16 &bg, u16 &col) const
+	{
+		if (!m_translucent || m_big || scanline < 0 || scanline >= 512 || x < 0 || x >= 512) return false;
+		size_t i = size_t(scanline) * 512 + size_t(x);
+		if (!m_scan_col[i]) return false;
+		bg = m_scan_bg[i]; col = m_scan_col[i];
+		return true;
+	}
 	const u16 *big_row(int row) const { return &m_local_videoram[size_t(row & (BIG_ROWS - 1)) * BIG_PITCH]; }
 	u16 *big_row_w(int row) { return &m_local_videoram[size_t(row & (BIG_ROWS - 1)) * BIG_PITCH]; }   // tests
 	// video RAM row (512-pitch units) that the display showed on a scanline
@@ -65,6 +89,17 @@ private:
 
 	template <int BitsPerPixel, bool XFlip, bool Skip, bool Scale, op_type_t Zero, op_type_t NonZero> void dma_draw();
 	void dma_draw_none() {}
+	void draw(int command, int bpp);
+	bool dither_candidate(u32 gfxoffset);
+	void draw_dither(int command, int bpp, u32 gfxoffset);
+	bool m_translucent = false;
+	u32 m_tr_now = 1;
+	std::unordered_map<u32, bool> m_dither;          // image (ROM offset) -> is a dither
+	std::vector<u32> m_tr_stamp;                     // per video RAM pixel: frame it was marked
+	std::vector<u16> m_tr_bg, m_tr_col;              // colour under the dither, dither colour
+	std::vector<u16> m_scan_bg, m_scan_col;          // per displayed pixel (board's video RAM)
+	std::vector<u16> m_snap;
+	std::vector<int> m_snap_rows;
 	typedef void (midtunit_video_device::*draw_func)();
 	draw_func m_dma_draw_skip_scale[8 * 32];
 	draw_func m_dma_draw_noskip_scale[8 * 32];
@@ -84,6 +119,7 @@ private:
 	bool m_big = false;
 	u16 m_big_sr[2 * BIG_PITCH] = {};   // shift register contents as full big rows
 	u32 m_ymask = 0x1ff;
+	u32 m_dma_ns = 41;
 	u16 m_disp_row[512] = {};
 	u32 m_gfxbank_offset[2] = { 0, 0x400000 };
 	std::unique_ptr<u16[]> m_local_videoram;

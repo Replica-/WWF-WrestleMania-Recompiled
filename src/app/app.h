@@ -30,6 +30,11 @@ struct config
 	int shader = 3;               // 0 sharp, 1 smooth, 2 scanlines, 3 CRT, 4 CRT curved
 	bool integer_scale = true;
 	float scan_strength = 0.6f;
+	// present every display refresh (vsync) and move the picture with the game's camera in
+	// between game frames; off = one present per game frame (best with G-Sync / FreeSync)
+	bool smooth = true;
+	// shadows as real half-transparent patches instead of the arcade's flickering checkerboard
+	bool soft_shadows = true;
 	int aspect = 0;               // 0 = 4:3, 1 = 16:9, 2 = 16:10, 3 = fill window
 	bool use_opengl = true;
 	float volume = 0.8f;
@@ -74,8 +79,10 @@ public:
 private:
 	// ---- main.cpp
 	void open_window();
-	void present(const u32 *game_px, int w, int h, const ui_canvas *ui);
+	void present(const u32 *game_px, int w, int h, const ui_canvas *ui, const picture_shift *shift = nullptr,
+	             bool upload_px = true, bool upload_ui = true);
 	void frame();                         // one pass of the main loop
+	void smooth_frame(double now, bool show_ui);   // the game loop with m_cfg.smooth
 	bool game_step();                     // runs one emulated frame if due; true when it ran
 	bool start_game(int index, bool net_client = false);
 	void stop_game();
@@ -153,6 +160,12 @@ private:
 	std::vector<float> m_abuf;
 	ui_canvas m_ui;
 	double m_next_frame = 0;              // seconds (SDL performance counter)
+
+	// smooth camera (m_cfg.smooth, smooth_cam.h)
+	smooth_camera m_scam;
+	bool m_pic_new = true;                // upload the picture again
+	double m_frame_time = 0;              // when the newest game frame was due
+	double m_last_present = 0;
 	int m_start_hold[4] = {};             // frames the start key is held (start = coin key: coin, then start)
 
 	// menu state
