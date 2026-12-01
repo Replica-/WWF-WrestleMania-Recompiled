@@ -77,11 +77,12 @@ COMPILAR DESDE EL CODIGO FUENTE (opcional)
 
 CONTROLES Y MENU
 ----------------
-              Mover         Punet. Bloq.  Punet. Patada Patada Start  Moneda
+              Mover         Punet. Bloq.  Punet. Patada Patada Start (+moneda)
                                           fuerte        fuerte
-  Jugador 1   W A S D       Ins    Inicio RePag  Supr   AvPag  1      Fin
-  Jugador 2   flechas       Z      X      C      B      N      2      6
-  Mando       cruceta/stick A      B      X/RT   Y      RB     Start  Back
+  Jugador 1   W A S D       Ins    Inicio RePag  Supr   AvPag  1
+  Jugador 2   flechas       Z      X      C      B      N      2
+  Mando       cruceta/stick A      B      X/RT   Y      RB     Start (moneda: Back)
+  (1 / 2 echan una moneda y luego pulsan start: valen con juego libre o sin el)
   (cada mando conectado es un jugador: el primero es J1, el segundo J2)
 
   Durante la partida, Esc, F1, P o Back + Start abren el MENU, con pestanas:

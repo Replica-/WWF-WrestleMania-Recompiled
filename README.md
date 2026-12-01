@@ -151,7 +151,7 @@ a full match and game over):
 | Move | W A S D | arrows | D-pad / left stick |
 | Punch / Block / Power punch | Ins / Home / PgUp | Z / X / C | A / B / X |
 | Kick / Power kick | Del / PgDn | B / N | Y / RB |
-| Start / Coin | 1 / End | 2 / 6 | Start / Back |
+| Start (drops a coin, then starts) | 1 | 2 | Start (coin: Back) |
 
 Two players, as on the cabinet. Everything can be remapped in the pause menu (Controls); the
 settings live in `wwf_recomp.ini` next to the program.

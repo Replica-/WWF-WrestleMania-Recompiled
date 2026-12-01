@@ -76,11 +76,12 @@ BUILDING FROM SOURCE (optional)
 
 CONTROLS AND MENU
 -----------------
-              Move          Punch  Block  Power  Kick  Power  Start  Coin
+              Move          Punch  Block  Power  Kick  Power  Start (+coin)
                                           punch        kick
-  Player 1    W A S D       Ins    Home   PgUp   Del   PgDn   1      End
-  Player 2    arrows        Z      X      C      B     N      2      6
-  Pad         d-pad/stick   A      B      X/RT   Y     RB     Start  Back
+  Player 1    W A S D       Ins    Home   PgUp   Del   PgDn   1
+  Player 2    arrows        Z      X      C      B     N      2
+  Pad         d-pad/stick   A      B      X/RT   Y     RB     Start (coin: Back)
+  (1 / 2 drop a coin and then press start, so they work with free play on or off)
   (each connected pad is a player: the first is P1, the second P2)
 
   While playing, Esc, F1, P or Back + Start open the MENU, with tabs:

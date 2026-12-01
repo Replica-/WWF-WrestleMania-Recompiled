@@ -153,6 +153,7 @@ private:
 	std::vector<float> m_abuf;
 	ui_canvas m_ui;
 	double m_next_frame = 0;              // seconds (SDL performance counter)
+	int m_start_hold[4] = {};             // frames the start key is held (start = coin key: coin, then start)
 
 	// menu state
 	int m_page = 0, m_row = 0, m_scroll = 0;

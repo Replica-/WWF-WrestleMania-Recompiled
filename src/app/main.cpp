@@ -44,9 +44,10 @@ void config::reset_keys()
 	static const SDL_Scancode def[4][ACT_COUNT] = {
 		// up down left right / punch block power punch / kick power kick / start coin
 		// P1: WASD + the Ins/Home/PgUp, Del/End/PgDn block laid out like the WWF panel:
-		//     Ins punch, Home block, PgUp power punch; Del kick, PgDn power kick; End coin
-		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_INSERT, SDL_SCANCODE_HOME, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_DELETE, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_1, SDL_SCANCODE_END },
-		{ SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_2, SDL_SCANCODE_6 },
+		//     Ins punch, Home block, PgUp power punch; Del kick, PgDn power kick.
+		// Start and coin on one key (1 / 2): it drops a coin, then presses start (gather_inputs)
+		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_INSERT, SDL_SCANCODE_HOME, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_DELETE, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_1, SDL_SCANCODE_1 },
+		{ SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_2, SDL_SCANCODE_2 },
 		{ SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6, SDL_SCANCODE_KP_0, SDL_SCANCODE_KP_PERIOD, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_KP_PLUS, SDL_SCANCODE_KP_MINUS, SDL_SCANCODE_3, SDL_SCANCODE_7 },
 		// (not P: it opens the pause menu)
 		{ SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_H, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_Y, SDL_SCANCODE_4, SDL_SCANCODE_8 },
@@ -665,6 +666,17 @@ cabinet_inputs app::gather_inputs()
 			if (m_cfg.hk_menu == HKM_BACK_START && SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_BACK) && SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_START))
 				v[ACT_START] = v[ACT_COIN] = false;
 		}
+		// start and coin on the same key: a press drops a coin, then presses start while held
+		SDL_Scancode sk = m_cfg.keys[p][ACT_START];
+		if (sk != SDL_SCANCODE_UNKNOWN && sk == m_cfg.keys[p][ACT_COIN] && ks[sk])
+		{
+			int t = m_start_hold[p]++;
+			bool pad_coin = size_t(p) < m_pads.size() && (pad_input_down(m_pads[size_t(p)], m_cfg.pad[ACT_COIN][0]) || pad_input_down(m_pads[size_t(p)], m_cfg.pad[ACT_COIN][1]));
+			bool pad_start = size_t(p) < m_pads.size() && (pad_input_down(m_pads[size_t(p)], m_cfg.pad[ACT_START][0]) || pad_input_down(m_pads[size_t(p)], m_cfg.pad[ACT_START][1]));
+			v[ACT_COIN] = t < 6 || pad_coin;
+			v[ACT_START] = t >= 12 || pad_start;
+		}
+		else m_start_hold[p] = 0;
 		auto &q = in.p[p];
 		q.up = v[ACT_UP]; q.down = v[ACT_DOWN]; q.left = v[ACT_LEFT]; q.right = v[ACT_RIGHT];
 		q.punch = v[ACT_PUNCH]; q.block = v[ACT_BLOCK]; q.power_punch = v[ACT_POWER_PUNCH];
