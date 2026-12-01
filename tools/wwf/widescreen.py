@@ -17,9 +17,9 @@ from rev 1.30 with a byte patch (games.cpp wwf_wide_patch):
                 (the page erase copies row 510, which must stay blank: outside both pages)
   DISPLAY.ASM   DMA windows: page 0 rows 0-301, page 1 rows 512-813, columns 0-639
   MAIN.ASM      the page erase clears 151 x 2 rows instead of 127 x 2
-  WRESTLE2.ASM  camera aims 48 lines higher; its "front fence" limit moves 48 up too;
+  WRESTLE2.ASM  camera aims CAM_UP (32) lines higher; its "front fence" limit moves 48 up;
                 the getup meters park and slide in 120 pixels further out
-  WRESTLE.ASM   start position of the camera, 48 lines higher
+  WRESTLE.ASM   start position of the camera, CAM_UP lines higher
   DISPLAY.ASM   object pool (700 instead of 350) and main DMA queue moved to free RAM
 The display start registers (DPYSTRT) are left as they are: the app builds the picture from
 the video RAM itself and only uses them to tell which page is on screen.
@@ -28,6 +28,8 @@ positions: subk 30 / addi 460 cannot grow without changing code size).
 """
 import os
 import sys
+
+CAM_UP = 32  # lines the camera aims and starts above the original (the screen has 48 more)
 
 # (file, original line text, widescreen text, expected count); lines end in CRLF
 EDITS = [
@@ -73,11 +75,14 @@ EDITS = [
                  '\tmovi\t[151,1],b7\t\t;Rows:Columns (widescreen: 302 lines)', 1),
     ('WRESTLE2.ASM', 'ONSCR_X\t\tequ\t173\r\n', 'ONSCR_X\t\tequ\t173+120\t;widescreen\r\n', 1),
     ('WRESTLE2.ASM', 'OFFSCR_X\tequ\t221\r\n', 'OFFSCR_X\tequ\t221+120\t;widescreen\r\n', 1),
+    # the camera aims and starts CAM_UP lines higher than the original: less than the 48 extra
+    # lines at the top, so the view sits a little lower (more ring, less crowd). The front fence
+    # limit stays 48 up, so the camera never shows lower than the original's lowest view.
     ('WRESTLE2.ASM', '\tsubi\t[0d8h,0],a2\t\t;middle of screen',
-                     '\tsubi\t[0d8h+48,0],a2\t\t;middle of screen (widescreen: 48 lines higher)', 1),
+                     '\tsubi\t[0d8h+%d,0],a2\t\t;middle of screen (widescreen: higher)' % CAM_UP, 1),
     ('WRESTLE2.ASM', '\tcmpi\t[97h,0],a1\r\n', '\tcmpi\t[97h-48,0],a1\t\t;widescreen\r\n', 1),
-    ('WRESTLE.ASM', '\tmovi\t[0ffe5h,0],a0', '\tmovi\t[0ffe5h-48,0],a0\t;widescreen', 1),
-    ('WRESTLE.ASM', '\tmovi\t[0ffe9h,0],a0', '\tmovi\t[0ffe9h-48,0],a0\t;widescreen', 1),
+    ('WRESTLE.ASM', '\tmovi\t[0ffe5h,0],a0', '\tmovi\t[0ffe5h-%d,0],a0\t;widescreen' % CAM_UP, 1),
+    ('WRESTLE.ASM', '\tmovi\t[0ffe9h,0],a0', '\tmovi\t[0ffe9h-%d,0],a0\t;widescreen' % CAM_UP, 1),
 ]
 
 tree = sys.argv[1]

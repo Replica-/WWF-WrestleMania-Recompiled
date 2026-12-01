@@ -13,7 +13,7 @@ original author: https://buymeacoffee.com/pocket_lucho
 
 | Version | Status |
 |---|---|
-| WWF WrestleMania Widescreen | rev 1.30 from `wwfmania.zip` with a 95-byte patch applied in memory: 640 x 302 matches |
+| WWF WrestleMania Widescreen | rev 1.30 from `wwfmania.zip` with a 94-byte patch applied in memory: 640 x 302 matches |
 | WWF WrestleMania, rev 1.30 / 1.20 | runs from the MAME romset `wwfmania.zip`; rev 1.30 also **built from source: all 18 program and image ROMs byte-identical** (`tools/wwf/build_wwf.sh`) |
 
 ## Download
@@ -132,12 +132,14 @@ picture needs both a bigger (emulated) frame buffer and a game that draws into i
   frames into the fight, once the "VS" doors have opened), the original 400 x 254 otherwise.
 * **Game side** (`tools/wwf/widescreen.py`, applied by `tools/wwf/build_wwf.sh --widescreen`):
   constants only, so the code keeps its layout and the app makes the program from your own
-  rev 1.30 ROMs with a **95-byte patch** (`wwf_wide_patch` in `games.cpp`, checked byte for byte
+  rev 1.30 ROMs with a **94-byte patch** (`wwf_wide_patch` in `games.cpp`, checked byte for byte
   against the source build); no ROM data is distributed and the graphics are unchanged.
   * page padding, screen window (with the original's 32-pixel margin past each side), pages
     (page 1 at video RAM row 512: the page erase copies row 510, which must stay blank),
     blitter windows and the page erase height;
-  * the camera aims 48 lines higher, with its start position and front-fence limit;
+  * the camera aims and starts 32 lines higher (more of the arena above the ring, with the view
+    a little lower than a full 48 so the ring stays in frame); its front-fence limit moves 48
+    up, so it never shows lower than the original's lowest view;
   * the getup ("RECOVER") meters park and slide in 120 pixels further out;
   * the display-object pool (700 instead of 350) and the main blitter queue move to unused RAM
     above the game's variables, for the extra background blocks a bigger screen needs.
@@ -153,7 +155,7 @@ picture needs both a bigger (emulated) frame buffer and a game that draws into i
 Checked headless (`tools/headless/cattest`, 7,200 frames: boot, attract mode, character select,
 a full match and game over):
 
-* the 95-byte patch on rev 1.30 equals the widescreen build of Midway's source;
+* the 94-byte patch on rev 1.30 equals the widescreen build of Midway's source;
 * the recompiled module and the interpreter give the same picture, RAM and PC on every frame,
   and after two `.miss` passes the module runs 100% of the code executed in those 7,200 frames;
 * **no undrawn pixels in any fight frame** (`WWF_HOLE_CHECK=1`: the erase source row is filled
