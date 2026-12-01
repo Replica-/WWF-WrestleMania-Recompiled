@@ -23,8 +23,8 @@ GitHub Actions builds them from this repository on every push to `main`.
 
 **Quick start (Windows):** unpack the release, put `wwfmania.zip` into `roms\` and run
 `WWFRecomp.exe`: it starts WWF WrestleMania Widescreen straight away. Without the ROMs it opens a
-**setup screen** that opens the `roms\` folder, searches again, runs the recompiler and explains
-the source build; its "Game list" entry has both versions, online play, settings and about.
+**setup screen** that opens the `roms\` folder, searches again and runs the recompiler; its
+"Game list" entry has both versions, online play, settings and about.
 
 Optionally, double-click `RECOMPILAR_RECOMPILE.bat` (or Setup > Recompile): it downloads Zig once
 (~75 MB, nothing is installed), builds `recomp\wwfmaniaw.dll` and `recomp\wwfmania.dll` from

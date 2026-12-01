@@ -19,10 +19,9 @@ INICIO RAPIDO
      "RECOMPILACION ESTATICA"); el juego pasa a ejecutarse como codigo nativo.
 
   Sin las ROMs el programa abre una pantalla de INSTALACION: abre la carpeta
-  roms\, vuelve a buscar las ROMs, lanza el recompilador y explica la
-  compilacion desde el codigo fuente. Desde ahi, "Lista de juegos" muestra las
-  dos versiones del juego (pantalla ancha y original), el juego en red, los
-  ajustes y "Acerca de".
+  roms\, vuelve a buscar las ROMs y lanza el recompilador. Desde ahi, "Lista
+  de juegos" muestra las dos versiones del juego (pantalla ancha y original),
+  el juego en red, los ajustes y "Acerca de".
 
 
 IMPORTANTE: LOS DATOS DEL JUEGO LOS PONES TU

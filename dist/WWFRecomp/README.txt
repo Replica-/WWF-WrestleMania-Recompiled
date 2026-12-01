@@ -19,9 +19,9 @@ QUICK START
      RECOMPILATION"); the game then runs as native code.
 
   Without the ROMs the program opens a SETUP screen: it opens the roms\
-  folder, looks for the ROMs again, runs the recompiler and explains the
-  source build. From there "Game list" shows both versions of the game
-  (widescreen and original), online play, settings and about.
+  folder, looks for the ROMs again and runs the recompiler. From there "Game
+  list" shows both versions of the game (widescreen and original), online
+  play, settings and about.
 
 
 IMPORTANT: YOU PROVIDE THE GAME DATA

@@ -241,10 +241,7 @@ bool game_catalog::from_roms(const game_info &g, std::string &why)
 		         "Widescreen needs the rev 1.30 program (wwf_game_rom_l1.30.u54 / u63 of wwfmania.zip)");
 		return false;
 	}
-	why = tr("Copia el romset MAME wwfmania.zip en roms/ (o compila el juego desde el codigo fuente en data/wwfmania/; "
-	         "la musica y las voces siempre salen de wwf_music-spch_l1.u2-u5)",
-	         "Copy the MAME romset wwfmania.zip to roms/ (or build the game from its source code into data/wwfmania/; "
-	         "music and speech always come from wwf_music-spch_l1.u2-u5)");
+	why = tr("Copia el romset de MAME wwfmania.zip en roms/, tal cual.", "Copy the MAME romset wwfmania.zip to roms/, as it is.");
 	return false;
 }
 

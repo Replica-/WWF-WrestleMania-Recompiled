@@ -1,4 +1,4 @@
-// menu.cpp - the menus: setup (no ROMs yet: where they go, recompiling, the source build),
+// menu.cpp - the menus: setup (no ROMs yet: where they go, recompiling),
 // launcher (game list + status card), settings / pause pages with tabs (game, video,
 // controls, machine, system), online game, about; drawn on a window-resolution canvas
 // (ui_draw.h) over the game picture.
@@ -636,15 +636,15 @@ void app::draw_title(ui_canvas &c, float x) { draw_title_block(c, x); }
 
 // ---------------------------------------------------------------------------
 // setup: shown at start when the widescreen game cannot run (no ROMs yet), and from the
-// launcher. Where the ROMs go, the static recompiler, the source build.
+// launcher. Where the ROMs go and the static recompiler.
 // ---------------------------------------------------------------------------
-enum { SU_PLAY, SU_FOLDER, SU_RESCAN, SU_RECOMP, SU_SOURCE, SU_LAUNCHER, SU_QUIT };
+enum { SU_PLAY, SU_FOLDER, SU_RESCAN, SU_RECOMP, SU_LAUNCHER, SU_QUIT };
 
 std::vector<int> app::setup_items() const
 {
 	std::vector<int> v;
 	if (!m_avail.empty() && m_avail[0]) v.push_back(SU_PLAY);
-	v.insert(v.end(), { SU_FOLDER, SU_RESCAN, SU_RECOMP, SU_SOURCE, SU_LAUNCHER, SU_QUIT });
+	v.insert(v.end(), { SU_FOLDER, SU_RESCAN, SU_RECOMP, SU_LAUNCHER, SU_QUIT });
 	return v;
 }
 
@@ -674,12 +674,6 @@ void app::setup_key(int k)
 			if (std::none_of(m_avail.begin(), m_avail.end(), [](bool b) { return b; }))
 				message(tr("Primero copia las ROMs: el recompilador las traduce.", "Copy the ROMs first: the recompiler translates them."), 4000);
 			else run_recompile();
-			break;
-		case SU_SOURCE:
-			message(tr("En Linux, SteamOS o WSL: tools/wwf/build_wwf.sh <codigo fuente de historicalsource/wwf-wrestlemania> --data data "
-			           "crea data/wwfmania desde el codigo fuente (la musica sigue saliendo de las ROMs u2-u5).",
-			           "On Linux, SteamOS or WSL: tools/wwf/build_wwf.sh <historicalsource/wwf-wrestlemania source> --data data "
-			           "builds data/wwfmania from the source code (music still comes from the u2-u5 ROMs)."), 9000);
 			break;
 		case SU_LAUNCHER: m_screen = screen::launcher; break;
 		case SU_QUIT: m_quit = true; break;
@@ -717,7 +711,6 @@ void app::draw_setup(ui_canvas &c)
 			case SU_FOLDER: label = tr("1. Abrir la carpeta roms/ (copia ahi wwfmania.zip)", "1. Open the roms/ folder (copy wwfmania.zip there)"); break;
 			case SU_RESCAN: label = tr("2. Buscar las ROMs otra vez", "2. Search for the ROMs again"); break;
 			case SU_RECOMP: label = std::string(tr("3. Recompilar a C++ nativo (opcional, mas rapido)", "3. Recompile to native C++ (optional, faster)")) + (rc ? tr("  ·  hecho", "  ·  done") : ""); break;
-			case SU_SOURCE: label = tr("Compilar desde el codigo fuente (avanzado)", "Build from the source code (advanced)"); break;
 			case SU_LAUNCHER: label = tr("Lista de juegos", "Game list"); break;
 			default: label = tr("Salir", "Quit"); break;
 		}
