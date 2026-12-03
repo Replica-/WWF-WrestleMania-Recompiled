@@ -37,33 +37,35 @@
 // ---------------------------------------------------------------------------
 // configuration (wwf_recomp.ini next to the executable)
 // ---------------------------------------------------------------------------
-static const char *kActKeys[ACT_COUNT] = { "up", "down", "left", "right", "punch", "block", "power_punch", "kick", "power_kick", "start", "coin" };
+static const char *kActKeys[ACT_COUNT] = { "up", "down", "left", "right", "punch", "block", "power_punch", "kick", "power_kick", "run", "start", "coin" };
 
 void config::reset_keys()
 {
 	static const SDL_Scancode def[4][ACT_COUNT] = {
-		// up down left right / punch block power punch / kick power kick / start coin
+		// up down left right / punch block power punch / kick power kick / run / start coin
 		// P1: WASD + the Ins/Home/PgUp, Del/End/PgDn block laid out like the WWF panel:
-		//     Ins punch, Home block, PgUp power punch; Del kick, PgDn power kick.
+		//     Ins punch, Home block, PgUp power punch; Del kick, PgDn power kick; End run.
 		// P1: Enter is start and 1 is coin. P2: start and coin on one key (2): it drops a coin,
-		//     then presses start (gather_inputs)
-		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_INSERT, SDL_SCANCODE_HOME, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_DELETE, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_RETURN, SDL_SCANCODE_1 },
-		{ SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_2, SDL_SCANCODE_2 },
-		{ SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6, SDL_SCANCODE_KP_0, SDL_SCANCODE_KP_PERIOD, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_KP_PLUS, SDL_SCANCODE_KP_MINUS, SDL_SCANCODE_3, SDL_SCANCODE_7 },
+		//     then presses start (gather_inputs). Run is punch + kick in one key (V between C and B).
+		{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_INSERT, SDL_SCANCODE_HOME, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_DELETE, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_END, SDL_SCANCODE_RETURN, SDL_SCANCODE_1 },
+		{ SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_V, SDL_SCANCODE_2, SDL_SCANCODE_2 },
+		{ SDL_SCANCODE_KP_8, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_4, SDL_SCANCODE_KP_6, SDL_SCANCODE_KP_0, SDL_SCANCODE_KP_PERIOD, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_KP_PLUS, SDL_SCANCODE_KP_MINUS, SDL_SCANCODE_KP_5, SDL_SCANCODE_3, SDL_SCANCODE_7 },
 		// (not P: it opens the pause menu)
-		{ SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_H, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_Y, SDL_SCANCODE_4, SDL_SCANCODE_8 },
+		{ SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_H, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_Y, SDL_SCANCODE_M, SDL_SCANCODE_4, SDL_SCANCODE_8 },
 	};
 	std::memcpy(keys, def, sizeof(keys));
 }
 
 void config::reset_pad()
 {
-	// A punch, B block, X / RT power punch, Y kick, RB power kick
+	// X punch, Y power punch (the top row); A kick, B power kick (the bottom row);
+	// LB block, RB run
 	static const int def[ACT_COUNT][2] = {
 		{ SDL_CONTROLLER_BUTTON_DPAD_UP, PAD_NONE }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, PAD_NONE },
 		{ SDL_CONTROLLER_BUTTON_DPAD_LEFT, PAD_NONE }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, PAD_NONE },
-		{ SDL_CONTROLLER_BUTTON_A, PAD_NONE }, { SDL_CONTROLLER_BUTTON_B, PAD_NONE }, { SDL_CONTROLLER_BUTTON_X, PAD_RT },
-		{ SDL_CONTROLLER_BUTTON_Y, PAD_NONE }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, PAD_NONE },
+		{ SDL_CONTROLLER_BUTTON_X, PAD_NONE }, { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, PAD_NONE }, { SDL_CONTROLLER_BUTTON_Y, PAD_NONE },
+		{ SDL_CONTROLLER_BUTTON_A, PAD_NONE }, { SDL_CONTROLLER_BUTTON_B, PAD_NONE },
+		{ SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, PAD_NONE },
 		{ SDL_CONTROLLER_BUTTON_START, PAD_NONE }, { SDL_CONTROLLER_BUTTON_BACK, PAD_NONE },
 	};
 	std::memcpy(pad, def, sizeof(pad));
@@ -71,8 +73,8 @@ void config::reset_pad()
 
 const char *action_name(int a)
 {
-	static const char *es[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Punetazo", "Bloqueo", "Punetazo fuerte", "Patada", "Patada fuerte", "Start", "Moneda" };
-	static const char *en[ACT_COUNT] = { "Up", "Down", "Left", "Right", "Punch", "Block", "Power punch", "Kick", "Power kick", "Start", "Coin" };
+	static const char *es[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Punetazo", "Bloqueo", "Punetazo fuerte", "Patada", "Patada fuerte", "Correr", "Start", "Moneda" };
+	static const char *en[ACT_COUNT] = { "Up", "Down", "Left", "Right", "Punch", "Block", "Power punch", "Kick", "Power kick", "Run", "Start", "Coin" };
 	a = std::clamp(a, 0, ACT_COUNT - 1);
 	return g_lang_en ? en[a] : es[a];
 }
@@ -159,6 +161,7 @@ static void save_config(const std::string &path, config &c)
 	  << "\n# smooth_camera=1: present every display refresh (vsync) and move the picture with the camera between game frames;"
 	     "\n# 0: one present per game frame (~54.7 Hz, best with G-Sync / FreeSync)\nsmooth_camera=" << c.smooth
 	  << "\n# soft_shadows=1: half-transparent shadows; 0: the arcade's checkerboard\nsoft_shadows=" << c.soft_shadows
+	  << "\n# side_fill=1: widescreen, fill around the 4:3 screens with their own edges (mirrored, blurred); 0: black\nside_fill=" << c.side_fill
 	  << "\n# opengl=0 usa el renderizador SDL basico (sin shaders)\nopengl=" << c.use_opengl
 	  << "\n\n[audio]\nvolume=" << c.volume
 	  << "\n\n[red]\nport=" << c.net_port << "\ninput_delay=" << c.net_delay << "\nlast_host=" << c.net_host
@@ -196,6 +199,7 @@ static void load_config(const std::string &path, config &c)
 		else if (k == "integer_scale") c.integer_scale = iv != 0;
 		else if (k == "smooth_camera") c.smooth = iv != 0;
 		else if (k == "soft_shadows") c.soft_shadows = iv != 0;
+		else if (k == "side_fill") c.side_fill = iv != 0;
 		else if (k == "scanline_strength") c.scan_strength = std::clamp(float(atof(v.c_str())), 0.0f, 1.0f);
 		else if (k == "opengl") c.use_opengl = iv != 0;
 		else if (k == "port") c.net_port = std::clamp(iv, 1024, 65535);
@@ -684,6 +688,9 @@ cabinet_inputs app::gather_inputs()
 			v[ACT_START] = t >= 12 || pad_start;
 		}
 		else m_start_hold[p] = 0;
+		// run: the game runs when punch and kick are pressed together (each wrestler's move
+		// table, entry 9 = PLAYER_PUNCH_VAL | PLAYER_KICK_VAL: start_run_anim)
+		if (v[ACT_RUN]) v[ACT_PUNCH] = v[ACT_KICK] = true;
 		auto &q = in.p[p];
 		q.up = v[ACT_UP]; q.down = v[ACT_DOWN]; q.left = v[ACT_LEFT]; q.right = v[ACT_RIGHT];
 		q.punch = v[ACT_PUNCH]; q.block = v[ACT_BLOCK]; q.power_punch = v[ACT_POWER_PUNCH];
@@ -711,6 +718,7 @@ bool app::start_game(int index, bool net_client)
 		return false;
 	}
 	m_mach->set_translucent_shadows(m_cfg.soft_shadows);
+	m_mach->set_side_fill(m_cfg.side_fill);
 	m_version = m_cat->version_label(g);
 	if (!net_client)
 	{

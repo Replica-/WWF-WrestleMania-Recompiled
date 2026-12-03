@@ -17,7 +17,7 @@ from rev 1.30 with a byte patch (games.cpp wwf_wide_patch):
                 (the page erase copies row 510, which must stay blank: outside both pages)
   DISPLAY.ASM   DMA windows: page 0 rows 0-301, page 1 rows 512-813, columns 0-639
   MAIN.ASM      the page erase clears 151 x 2 rows instead of 127 x 2
-  WRESTLE2.ASM  camera aims CAM_UP (32) lines higher; its "front fence" limit moves 48 up;
+  WRESTLE2.ASM  camera aims CAM_UP (10) lines higher; its "front fence" limit moves 48 up;
                 the getup meters park and slide in 120 pixels further out
   WRESTLE.ASM   start position of the camera, CAM_UP lines higher
   DISPLAY.ASM   object pool (700 instead of 350) and main DMA queue moved to free RAM
@@ -29,7 +29,7 @@ positions: subk 30 / addi 460 cannot grow without changing code size).
 import os
 import sys
 
-CAM_UP = 32  # lines the camera aims and starts above the original (the screen has 48 more)
+CAM_UP = 10  # lines the camera aims and starts above the original (the screen has 48 more)
 
 # (file, original line text, widescreen text, expected count); lines end in CRLF
 EDITS = [

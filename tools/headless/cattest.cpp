@@ -24,6 +24,8 @@ int main(int argc, char **argv)
 		dip_settings d; m->set_dips(d); m->reset();
 		// SHADOWS=1: translucent shadows (the app's "soft shadows")
 		if (getenv("SHADOWS")) m->set_translucent_shadows(atoi(getenv("SHADOWS")) != 0);
+		// SIDEFILL=0: black around the 4:3 screens (the app's "Fill 4:3 screens" off)
+		if (getenv("SIDEFILL")) m->set_side_fill(atoi(getenv("SIDEFILL")) != 0);
 		// RCMOD=<module.so>: run with the statically recompiled program
 		if (const char *mod = getenv("RCMOD"))
 		{
@@ -44,12 +46,15 @@ int main(int argc, char **argv)
 		int stf = getenv("STRACE") ? atoi(getenv("STRACE")) : -1;
 		std::vector<float> a; double peak = 0;
 		int every = getenv("EVERY") ? atoi(getenv("EVERY")) : 120;
+		// DUMPFROM=n: write pictures only from frame n on (with EVERY=1 for a close look)
+		const int dump_from = getenv("DUMPFROM") ? atoi(getenv("DUMPFROM")) : 0;
 		for (int f = 1; f <= frames; f++)
 		{
 			cabinet_inputs in{};
 			if (f >= 600 && f < 606) in.p[0].punch = true;            // dismiss error screen
-			if (f >= 900 && f < 906) in.p[0].start = true;            // join
-			if (f > 960 && (f % 50) < 4) in.p[0].punch = true;        // confirm everything
+			const bool join = !getenv("NOJOIN");                       // NOJOIN=1: watch attract mode
+			if (join && f >= 900 && f < 906) in.p[0].start = true;    // join
+			if (join && f > 960 && (f % 50) < 4) in.p[0].punch = true; // confirm everything
 			if (f > 1400 && (f % 200) < 60) in.p[0].right = true;     // move around in game
 			if (f > 1400 && (f % 90) < 5 && !getenv("NOPOWER")) in.p[0].power_punch = true;
 			// HOLD=action@from-to: e.g. HOLD=kick@2000-2600 (player 1) for RAM searches
@@ -257,7 +262,7 @@ int main(int argc, char **argv)
 			{ static FILE *wf = getenv("WAVOUT") ? fopen(getenv("WAVOUT"), "wb") : nullptr; if (wf) { for (float v : a) { short x = short(std::max(-1.f, std::min(1.f, v)) * 32767); fwrite(&x, 2, 1, wf); } fflush(wf); } }
 			for (float v : a) peak = std::max(peak, double(std::fabs(v)));
 			a.clear();
-			if (f % every == 0)
+			if (f % every == 0 && f >= dump_from)
 			{
 				printf("frame %d pc=%08x %s peak=%.3f\n", f, m->pc(), m->status().c_str(), peak); fflush(stdout); peak = 0;
 				char fn[512]; snprintf(fn, sizeof fn, "%s_%05d.ppm", out, f);

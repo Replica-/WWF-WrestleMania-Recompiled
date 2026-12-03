@@ -56,6 +56,7 @@ public:
 	bool ram_write(u32 a, u16 data, u16 mask) override;
 	bool camera(double &x, double &y) const override;
 	void set_translucent_shadows(bool on) override;
+	void set_side_fill(bool on) override { m_side_fill = on; }
 	// measured with cattest CAMLOG: a picture shows the camera of two frames before
 	int camera_lag() const override { return 2; }
 	// the status bar (names, energy bars, clock): the top 46 lines of the original 400 pixel
@@ -104,6 +105,10 @@ private:
 	bool m_wide = false;
 	bool wide_full_now();         // WWF widescreen: is a match on (show all 512 columns)?
 	int m_ingame_frames = 0;
+	// widescreen 4:3 screens: fill around the picture with its mirrored, blurred edges
+	bool m_side_fill = true;
+	std::vector<float> m_fill_lv[5];   // blur pyramid of the 4:3 picture (RGB floats)
+	void fill_sides(int ox, int oy);
 	// tests (WWF_HOLE_CHECK): fight frames with undrawn pixels (holes) / not redrawn at all
 	bool m_hole_check = false;
 	u32 m_hole_frames = 0, m_skip_frames = 0, m_mark_offscreen = 0;

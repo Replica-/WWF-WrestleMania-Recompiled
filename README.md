@@ -66,6 +66,13 @@ CRC32 and extracts what the game needs when it starts. A build from source
   The blitter recognises such images (`midway_video.cpp`, translucent dither) and the picture
   shows their area as half background, half shadow colour. Picture only: the video RAM and the
   game are unchanged (RAM and PC identical on every frame with it on or off).
+* **Widescreen everywhere it can be**: attract mode's demo matches are shown at full width
+  like real ones (the game draws the whole page for them too; `SHOW_CRD_FLAG` marks them).
+* **Fill 4:3 screens** (Video menu, on by default; `side_fill`): menus, record tables, bios and
+  logos are drawn 4:3 by the game. Instead of black bars, the widescreen picture around them
+  is filled with the strip of the screen nearest each border, mirrored and stretched, blurred
+  and darkened more the further out it reaches (`wunit.cpp` fill_sides), so the backdrop seems
+  to carry on. Picture only, worked out every frame, so it follows wipes and animations.
 
 ## Static recompilation (from your ROMs)
 
@@ -137,8 +144,8 @@ picture needs both a bigger (emulated) frame buffer and a game that draws into i
   * page padding, screen window (with the original's 32-pixel margin past each side), pages
     (page 1 at video RAM row 512: the page erase copies row 510, which must stay blank),
     blitter windows and the page erase height;
-  * the camera aims and starts 32 lines higher (more of the arena above the ring, with the view
-    a little lower than a full 48 so the ring stays in frame); its front-fence limit moves 48
+  * the camera aims and starts 10 lines higher (more of the arena above the ring, with the view
+    lower than a full 48 so the ring stays in frame); its front-fence limit moves 48
     up, so it never shows lower than the original's lowest view;
   * the getup ("RECOVER") meters park and slide in 120 pixels further out;
   * the display-object pool (700 instead of 350) and the main blitter queue move to unused RAM
@@ -170,8 +177,9 @@ a full match and game over):
 | | Player 1 | Player 2 | Pad |
 |---|---|---|---|
 | Move | W A S D | arrows | D-pad / left stick |
-| Punch / Block / Power punch | Ins / Home / PgUp | Z / X / C | A / B / X |
-| Kick / Power kick | Del / PgDn | B / N | Y / RB |
+| Punch / Block / Power punch | Ins / Home / PgUp | Z / X / C | X / LB / Y |
+| Kick / Power kick | Del / PgDn | B / N | A / B |
+| Run (punch + kick together) | End | V | RB |
 | Start | Enter | 2 (drops a coin, then starts) | Start |
 | Coin | 1 | 2 | Back |
 

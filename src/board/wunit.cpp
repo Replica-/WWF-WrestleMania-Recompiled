@@ -209,6 +209,7 @@ void wunit_machine::capture_frame()
 						if (m_video.translucent_at(m_video.big_index(base + y, x + WIDE_PAD), src[x], bg, col)) dst[x] = mix(bg, col);
 					}
 			}
+			if (m_side_fill) fill_sides(WIDE_PAD, oy);
 		}
 		m_video.next_frame();
 		m_frames++;
@@ -246,6 +247,94 @@ u32 wunit_machine::mix(u16 bg, u16 col) const
 }
 
 void wunit_machine::set_translucent_shadows(bool on) { m_video.set_translucent(on); }
+
+// WWF widescreen, 4:3 screens (menus, records, bios, logos): fill the black around the
+// original 400 x 254 picture (at ox, oy in the frame) with the picture's own edges, mirrored
+// across the border and blurred and darkened more the further out they reach, so the backdrop
+// seems to carry on. Picture only. Blur: a box-filtered pyramid of the 4:3 picture (halves),
+// sampled bilinearly between two levels, from level 1 at the border to level FAR at the frame
+// edge; mirrored text is unreadable from level 1.
+void wunit_machine::fill_sides(int ox, int oy)
+{
+	constexpr int SW = 400, SH = 254, LEVELS = 5;
+	constexpr float FAR = 4.0f, DARK_NEAR = 0.78f, DARK_FAR = 0.42f, REACH = 0.5f;
+	const int w = m_vis_w, h = m_vis_h;
+	// level 0: the picture as floats; level k: 2x2 box average of level k-1
+	int lw[LEVELS], lh[LEVELS];
+	lw[0] = SW; lh[0] = SH;
+	for (int k = 1; k < LEVELS; k++) { lw[k] = (lw[k - 1] + 1) / 2; lh[k] = (lh[k - 1] + 1) / 2; }
+	for (int k = 0; k < LEVELS; k++) m_fill_lv[k].resize(size_t(lw[k]) * lh[k] * 3);
+	for (int y = 0; y < SH; y++)
+	{
+		const u32 *s = &m_frame[size_t(y + oy) * w + ox];
+		float *d = &m_fill_lv[0][size_t(y) * SW * 3];
+		for (int x = 0; x < SW; x++, d += 3)
+		{
+			d[0] = float((s[x] >> 16) & 0xff); d[1] = float((s[x] >> 8) & 0xff); d[2] = float(s[x] & 0xff);
+		}
+	}
+	for (int k = 1; k < LEVELS; k++)
+	{
+		const float *a = m_fill_lv[k - 1].data();
+		float *d = m_fill_lv[k].data();
+		const int pw = lw[k - 1], ph = lh[k - 1];
+		for (int y = 0; y < lh[k]; y++)
+			for (int x = 0; x < lw[k]; x++)
+			{
+				const int x0 = 2 * x, x1 = std::min(2 * x + 1, pw - 1), y0 = 2 * y, y1 = std::min(2 * y + 1, ph - 1);
+				for (int c = 0; c < 3; c++)
+					d[(size_t(y) * lw[k] + x) * 3 + c] = 0.25f * (a[(size_t(y0) * pw + x0) * 3 + c] + a[(size_t(y0) * pw + x1) * 3 + c]
+					                                            + a[(size_t(y1) * pw + x0) * 3 + c] + a[(size_t(y1) * pw + x1) * 3 + c]);
+			}
+	}
+	// bilinear sample of level k at picture coordinates (u, v) in level-0 pixels
+	auto sample = [&](int k, float u, float v, float *out) {
+		const float s = 1.0f / float(1 << k);
+		float fx = std::clamp((u + 0.5f) * s - 0.5f, 0.0f, float(lw[k] - 1));
+		float fy = std::clamp((v + 0.5f) * s - 0.5f, 0.0f, float(lh[k] - 1));
+		const int x0 = int(fx), y0 = int(fy), x1 = std::min(x0 + 1, lw[k] - 1), y1 = std::min(y0 + 1, lh[k] - 1);
+		const float tx = fx - float(x0), ty = fy - float(y0);
+		const float *p = m_fill_lv[k].data();
+		for (int c = 0; c < 3; c++)
+		{
+			const float top = p[(size_t(y0) * lw[k] + x0) * 3 + c] * (1 - tx) + p[(size_t(y0) * lw[k] + x1) * 3 + c] * tx;
+			const float bot = p[(size_t(y1) * lw[k] + x0) * 3 + c] * (1 - tx) + p[(size_t(y1) * lw[k] + x1) * 3 + c] * tx;
+			out[c] = top * (1 - ty) + bot * ty;
+		}
+	};
+	// reach of the fill at the frame's edges: full blur and darkness there, at the sides and at
+	// the top and bottom alike (so headers mirrored into the few lines above are not readable)
+	const int side = std::max(ox, 1), vert = std::max(oy, 1);
+	for (int y = 0; y < h; y++)
+	{
+		const int dy = y < oy ? oy - y : y >= oy + SH ? y - (oy + SH - 1) : 0;   // lines outside
+		// mirrored, and stretched REACH times: the fill only reads the strip of the picture
+		// nearest the border (usually plain backdrop), not logos further in
+		const float v = y < oy ? float(dy - 1) * REACH : y >= oy + SH ? float(SH - 1) - float(dy - 1) * REACH : float(y - oy);
+		u32 *row = &m_frame[size_t(y) * w];
+		for (int x = 0; x < w; x++)
+		{
+			const int dx = x < ox ? ox - x : x >= ox + SW ? x - (ox + SW - 1) : 0;
+			if (!dx && !dy) { x = ox + SW - 1; continue; }   // inside the picture: skip the row's middle
+			const float u = x < ox ? float(dx - 1) * REACH : x >= ox + SW ? float(SW - 1) - float(dx - 1) * REACH : float(x - ox);
+			const float t = std::min(1.0f, std::max(float(dx) / float(side), float(dy) / float(vert)));
+			const float lv = 1.0f + (FAR - 1.0f) * t;
+			const int k0 = std::min(int(lv), LEVELS - 1), k1 = std::min(k0 + 1, LEVELS - 1);
+			const float f = lv - float(k0);
+			float a[3], b[3];
+			sample(k0, u, v, a);
+			sample(k1, u, v, b);
+			const float dark = DARK_NEAR + (DARK_FAR - DARK_NEAR) * t;
+			u32 c = 0xff000000u;
+			for (int i = 0; i < 3; i++)
+			{
+				const int q = int((a[i] + (b[i] - a[i]) * f) * dark + 0.5f);
+				c |= u32(std::clamp(q, 0, 255)) << (16 - 8 * i);
+			}
+			row[x] = c;
+		}
+	}
+}
 
 void wunit_machine::set_inputs(const cabinet_inputs &in)
 {
@@ -368,11 +457,16 @@ void wunit_machine::pic_write(u8 data)
 // (INPREGAME 3, INPREGAME2 9) also run menus (title question, ladder screen): kept 4:3.
 // INGAME is set while the "VS" doors are still closed; they take ~13 frames to open, so the
 // view widens once INGAME has held for WIDE_DELAY frames (the doors open in the 4:3 view, as
-// on the cabinet). Display only: the game never sees it. Called once per frame.
+// on the cabinet). Attract mode's demo match (ATTRACT.ASM: GAMSTATE stays INAMODE 1) runs
+// the same fight code and draws the whole page too; it is the stretch where SHOW_CRD_FLAG
+// (0x011172B0, set just before start_match, cleared after the fade) is on.
+// Display only: the game never sees it. Called once per frame.
 bool wunit_machine::wide_full_now()
 {
 	static constexpr int WIDE_DELAY = 24;   // doors fully out of the 512 wide page after ~16
-	if (m_ram[(0x010F27E0 - 0x01000000) >> 4] == 4)
+	const u16 state = m_ram[(0x010F27E0 - 0x01000000) >> 4];
+	const bool demo = state == 1 && m_ram[(0x011172B0 - 0x01000000) >> 4] != 0;
+	if (state == 4 || demo)
 	{
 		if (m_ingame_frames < WIDE_DELAY) m_ingame_frames++;
 	}

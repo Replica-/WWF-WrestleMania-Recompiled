@@ -22,7 +22,7 @@ enum { K_ACTION, K_CHOICE, K_TOGGLE, K_SLIDER, K_BIND, K_INFO };
 enum
 {
 	R_RESUME, R_RESET, R_SHOT, R_TEST, R_LAUNCHER, R_QUIT,
-	R_SHADER, R_SCAN, R_ASPECT, R_INTEGER, R_SMOOTH, R_SHADOWS, R_FULL, R_VOLUME,
+	R_SHADER, R_SCAN, R_ASPECT, R_INTEGER, R_SMOOTH, R_SHADOWS, R_SIDEFILL, R_FULL, R_VOLUME,
 	R_PLAYER, R_BIND, R_HK_MENU, R_HK_SHADER, R_RESET_KEYS,
 	R_FREE, R_COUNTRY,
 	R_LANG, R_ROMDIR, R_RESCAN, R_RECOMP, R_ABOUT,
@@ -122,6 +122,10 @@ std::vector<app::row> app::page_rows(int page)
 			    tr("Sombras semitransparentes en vez de la trama de cuadros que parpadea (pensada para un monitor de recreativa).",
 			       "Half-transparent shadows instead of the flickering checkerboard (made for an arcade monitor)."),
 			    "", m_cfg.soft_shadows);
+			add(R_SIDEFILL, K_TOGGLE, tr("Rellenar pantallas 4:3", "Fill 4:3 screens"),
+			    tr("Menus, records y logos (que el juego dibuja en 4:3): los lados se rellenan con sus bordes, reflejados y difuminados. Sin ello: negro.",
+			       "Menus, records and logos (the game draws them 4:3): the sides are filled with their own edges, mirrored and blurred. Off: black."),
+			    "", m_cfg.side_fill);
 			add(R_FULL, K_TOGGLE, tr("Pantalla completa", "Fullscreen"), tr("Tambien con F11 o Alt+Intro.", "Also with F11 or Alt+Enter."), "", m_cfg.fullscreen);
 			r.push_back(row{ R_VOLUME, K_SLIDER, tr("Volumen", "Volume"), std::to_string(int(m_cfg.volume * 100 + 0.5f)) + "%", tr("Tambien con - y +.", "Also with - and +."), false, m_cfg.volume });
 			break;
@@ -194,6 +198,10 @@ void app::row_change(const row &r, int d)
 		case R_SHADOWS:
 			m_cfg.soft_shadows = d ? d > 0 : !m_cfg.soft_shadows;
 			if (m_mach) m_mach->set_translucent_shadows(m_cfg.soft_shadows);
+			break;
+		case R_SIDEFILL:
+			m_cfg.side_fill = d ? d > 0 : !m_cfg.side_fill;
+			if (m_mach) m_mach->set_side_fill(m_cfg.side_fill);
 			break;
 		case R_FULL: m_cfg.fullscreen = d ? d > 0 : !m_cfg.fullscreen; apply_fullscreen(); break;
 		case R_VOLUME: m_cfg.volume = std::clamp(m_cfg.volume + 0.1f * fwd, 0.0f, 1.0f); if (!d && m_cfg.volume >= 0.99f) m_cfg.volume = 0; break;

@@ -14,7 +14,8 @@
 #include <vector>
 
 // arcade panel actions (the WWF WrestleMania panel)
-enum { ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_PUNCH, ACT_BLOCK, ACT_POWER_PUNCH, ACT_KICK, ACT_POWER_KICK, ACT_START, ACT_COIN, ACT_COUNT };
+// ACT_RUN: not a cabinet button; it presses punch and kick together, the game's run
+enum { ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_PUNCH, ACT_BLOCK, ACT_POWER_PUNCH, ACT_KICK, ACT_POWER_KICK, ACT_RUN, ACT_START, ACT_COIN, ACT_COUNT };
 // players with keys (the game is for two)
 constexpr int PLAYERS = 2;
 // pad inputs: SDL_GameControllerButton values, plus the triggers
@@ -35,6 +36,8 @@ struct config
 	bool smooth = true;
 	// shadows as real half-transparent patches instead of the arcade's flickering checkerboard
 	bool soft_shadows = true;
+	// widescreen: fill around the 4:3 screens (menus, records, logos) with their own edges
+	bool side_fill = true;
 	int aspect = 0;               // 0 = 4:3, 1 = 16:9, 2 = 16:10, 3 = fill window
 	bool use_opengl = true;
 	float volume = 0.8f;

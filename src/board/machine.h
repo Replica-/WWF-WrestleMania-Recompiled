@@ -74,4 +74,7 @@ public:
 	// show the game's dithered see-through effects (shadows) as real half-transparent ones;
 	// picture only, the game runs the same
 	virtual void set_translucent_shadows(bool on) { (void)on; }
+	// widescreen: fill the black around screens the game draws 4:3 (menus, records, logos)
+	// with their own edges, mirrored, blurred and darkened; picture only
+	virtual void set_side_fill(bool on) { (void)on; }
 };
