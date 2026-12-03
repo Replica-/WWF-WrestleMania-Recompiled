@@ -108,7 +108,8 @@ private:
 	// widescreen 4:3 screens: fill around the picture with its mirrored, blurred edges
 	bool m_side_fill = true;
 	std::vector<float> m_fill_lv[5];   // blur pyramid of the 4:3 picture (RGB floats)
-	void fill_sides(int ox, int oy);
+	std::vector<u32> m_pic43;          // the 4:3 picture, 400 x 254, before it is scaled up
+	void fill_sides(int ox, int pw);
 	// tests (WWF_HOLE_CHECK): fight frames with undrawn pixels (holes) / not redrawn at all
 	bool m_hole_check = false;
 	u32 m_hole_frames = 0, m_skip_frames = 0, m_mark_offscreen = 0;

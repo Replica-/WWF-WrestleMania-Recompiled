@@ -54,9 +54,49 @@ int main(int argc, char **argv)
 			if (f >= 600 && f < 606) in.p[0].punch = true;            // dismiss error screen
 			const bool join = !getenv("NOJOIN");                       // NOJOIN=1: watch attract mode
 			if (join && f >= 900 && f < 906) in.p[0].start = true;    // join
-			if (join && f > 960 && (f % 50) < 4) in.p[0].punch = true; // confirm everything
-			if (f > 1400 && (f % 200) < 60) in.p[0].right = true;     // move around in game
-			if (f > 1400 && (f % 90) < 5 && !getenv("NOPOWER")) in.p[0].power_punch = true;
+			// PLAY=1: from frame 1400, a varied player 1 for videos (fixed seed, so every run is
+			// the same): walks every way, punches, kicks, power moves, blocks and runs, and taps
+			// Start every 300 frames so a lost match goes on into a new one
+			static const bool play = getenv("PLAY") != nullptr;
+			if (play && f > 1400)
+			{
+				static u32 seed = 12345;
+				static int until = 0, move = 0, act = 0;
+				auto rnd = [&](int n) { seed = seed * 1103515245u + 12345u; return int((seed >> 16) % u32(n)); };
+				if (f >= until)
+				{
+					move = rnd(9);   // 0-3 one way, 4-7 diagonals/still, 8 still
+					act = rnd(10);   // 0 punch 1 kick 2 power punch 3 power kick 4 run 5 block 6-9 none
+					until = f + 20 + rnd(40);
+				}
+				auto &q = in.p[0];
+				switch (move)
+				{
+					case 0: case 4: q.right = true; break;
+					case 1: case 5: q.left = true; break;
+					case 2: q.up = true; break;
+					case 3: q.down = true; break;
+					case 6: q.right = q.up = true; break;
+					case 7: q.left = q.down = true; break;
+				}
+				const bool tap = (f % 12) < 3;   // attacks are presses, not holds
+				switch (act)
+				{
+					case 0: q.punch = tap; break;
+					case 1: q.kick = tap; break;
+					case 2: q.power_punch = tap; break;
+					case 3: q.power_kick = tap; break;
+					case 4: q.punch = q.kick = (f % 40) < 4; break;   // run (punch + kick)
+					case 5: q.block = true; break;
+				}
+				if (f % 300 < 4) q.start = true;
+			}
+			else
+			{
+				if (join && f > 960 && (f % 50) < 4) in.p[0].punch = true; // confirm everything
+				if (f > 1400 && (f % 200) < 60) in.p[0].right = true;     // move around in game
+				if (f > 1400 && (f % 90) < 5 && !getenv("NOPOWER")) in.p[0].power_punch = true;
+			}
 			// HOLD=action@from-to: e.g. HOLD=kick@2000-2600 (player 1) for RAM searches
 			if (const char *hd = getenv("HOLD"))
 			{

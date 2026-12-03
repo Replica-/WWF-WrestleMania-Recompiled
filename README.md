@@ -13,7 +13,7 @@ original author: https://buymeacoffee.com/pocket_lucho
 
 | Version | Status |
 |---|---|
-| WWF WrestleMania Widescreen | rev 1.30 from `wwfmania.zip` with a 94-byte patch applied in memory: 640 x 302 matches |
+| WWF WrestleMania Widescreen | rev 1.30 from `wwfmania.zip` with a 102-byte patch applied in memory: 640 x 302 matches |
 | WWF WrestleMania, rev 1.30 / 1.20 | runs from the MAME romset `wwfmania.zip`; rev 1.30 also **built from source: all 18 program and image ROMs byte-identical** (`tools/wwf/build_wwf.sh`) |
 
 ## Download
@@ -69,7 +69,8 @@ CRC32 and extracts what the game needs when it starts. A build from source
 * **Widescreen everywhere it can be**: attract mode's demo matches are shown at full width
   like real ones (the game draws the whole page for them too; `SHOW_CRD_FLAG` marks them).
 * **Fill 4:3 screens** (Video menu, on by default; `side_fill`): menus, record tables, bios and
-  logos are drawn 4:3 by the game. Instead of black bars, the widescreen picture around them
+  logos are drawn 4:3 by the game. They are scaled up to the full height (same shape, sharp
+  pixels) and, instead of black bars, the widescreen picture beside them
   is filled with the strip of the screen nearest each border, mirrored and stretched, blurred
   and darkened more the further out it reaches (`wunit.cpp` fill_sides), so the backdrop seems
   to carry on. Picture only, worked out every frame, so it follows wipes and animations.
@@ -139,7 +140,7 @@ picture needs both a bigger (emulated) frame buffer and a game that draws into i
   frames into the fight, once the "VS" doors have opened), the original 400 x 254 otherwise.
 * **Game side** (`tools/wwf/widescreen.py`, applied by `tools/wwf/build_wwf.sh --widescreen`):
   constants only, so the code keeps its layout and the app makes the program from your own
-  rev 1.30 ROMs with a **94-byte patch** (`wwf_wide_patch` in `games.cpp`, checked byte for byte
+  rev 1.30 ROMs with a **102-byte patch** (`wwf_wide_patch` in `games.cpp`, checked byte for byte
   against the source build); no ROM data is distributed and the graphics are unchanged.
   * page padding, screen window (with the original's 32-pixel margin past each side), pages
     (page 1 at video RAM row 512: the page erase copies row 510, which must stay blank),
@@ -149,7 +150,9 @@ picture needs both a bigger (emulated) frame buffer and a game that draws into i
     up, so it never shows lower than the original's lowest view;
   * the getup ("RECOVER") meters park and slide in 120 pixels further out;
   * the display-object pool (700 instead of 350) and the main blitter queue move to unused RAM
-    above the game's variables, for the extra background blocks a bigger screen needs.
+    above the game's variables, for the extra background blocks a bigger screen needs;
+  * the diagnostics' own padding (boot / CMOS screen, test patterns) moves with the page
+    padding, so they sit in the middle like every other 4:3 screen.
 * **Blitter speed**: the board's blitter takes 41 ns a pixel, and the game waits for it. With
   1.9 times the pixels the widescreen fight often took longer than a frame to draw, so the game
   showed 43.7% of its pictures twice (about 27 new pictures a second during a pan). In
@@ -162,7 +165,7 @@ picture needs both a bigger (emulated) frame buffer and a game that draws into i
 Checked headless (`tools/headless/cattest`, 7,200 frames: boot, attract mode, character select,
 a full match and game over):
 
-* the 94-byte patch on rev 1.30 equals the widescreen build of Midway's source;
+* the 102-byte patch on rev 1.30 equals the widescreen build of Midway's source;
 * the recompiled module and the interpreter give the same picture, RAM and PC on every frame,
   and after two `.miss` passes the module runs 100% of the code executed in those 7,200 frames;
 * **no undrawn pixels in any fight frame** (`WWF_HOLE_CHECK=1`: the erase source row is filled

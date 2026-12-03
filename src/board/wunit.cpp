@@ -2,6 +2,7 @@
 #include "wunit.h"
 #include "../recomp/rc_abi.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -194,22 +195,56 @@ void wunit_machine::capture_frame()
 		}
 		else
 		{
-			// outside the fight: the original 400 x 254 screen, centred, black around it
-			std::fill(m_frame.begin(), m_frame.end(), 0xff000000u);
-			int oy = (h - 254) / 2;
-			for (int y = 0; y < 254; y++)
+			// outside the fight: the original 400 x 254 screen, scaled up to the full height
+			// (same shape), centred, black or filled at the sides
+			constexpr int SW = 400, SH = 254;
+			m_pic43.resize(size_t(SW) * SH);
+			for (int y = 0; y < SH; y++)
 			{
 				const u16 *src = m_video.big_row(base + y) + WIDE_PAD;
-				u32 *dst = &m_frame[size_t(y + oy) * w + WIDE_PAD];
-				for (int x = 0; x < 400; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
+				u32 *dst = &m_pic43[size_t(y) * SW];
+				for (int x = 0; x < SW; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
 				if (m_video.translucent())
-					for (int x = 0; x < 400; x++)
+					for (int x = 0; x < SW; x++)
 					{
 						u16 bg, col;
 						if (m_video.translucent_at(m_video.big_index(base + y, x + WIDE_PAD), src[x], bg, col)) dst[x] = mix(bg, col);
 					}
 			}
-			if (m_side_fill) fill_sides(WIDE_PAD, oy);
+			// sharp bilinear: each source pixel stays a solid block, only the seams between
+			// blocks are blended (no uneven pixel widths at the non-integer scale)
+			const float scale = float(h) / float(SH);
+			const int pw = (int(float(SW) * scale + 0.5f) + 1) & ~1, ox = (w - pw) / 2;
+			auto axis = [scale](int o, int n, int &i0, int &i1, float &f) {
+				const float s = (float(o) + 0.5f) / scale - 0.5f;
+				const float fl = std::floor(s);
+				i0 = std::clamp(int(fl), 0, n - 1); i1 = std::clamp(int(fl) + 1, 0, n - 1);
+				f = std::clamp((s - fl - 0.5f) * scale + 0.5f, 0.0f, 1.0f);
+			};
+			auto lerp = [](u32 a, u32 b, float f) {
+				u32 c = 0xff000000u;
+				for (int sh = 0; sh <= 16; sh += 8)
+				{
+					const float va = float((a >> sh) & 0xff), vb = float((b >> sh) & 0xff);
+					c |= u32(int(va + (vb - va) * f + 0.5f)) << sh;
+				}
+				return c;
+			};
+			std::fill(m_frame.begin(), m_frame.end(), 0xff000000u);
+			for (int y = 0; y < h; y++)
+			{
+				int y0, y1; float fy;
+				axis(y, SH, y0, y1, fy);
+				const u32 *r0 = &m_pic43[size_t(y0) * SW], *r1 = &m_pic43[size_t(y1) * SW];
+				u32 *dst = &m_frame[size_t(y) * w + ox];
+				for (int x = 0; x < pw; x++)
+				{
+					int x0, x1; float fx;
+					axis(x, SW, x0, x1, fx);
+					dst[x] = lerp(lerp(r0[x0], r0[x1], fx), lerp(r1[x0], r1[x1], fx), fy);
+				}
+			}
+			if (m_side_fill) fill_sides(ox, pw);
 		}
 		m_video.next_frame();
 		m_frames++;
@@ -248,17 +283,19 @@ u32 wunit_machine::mix(u16 bg, u16 col) const
 
 void wunit_machine::set_translucent_shadows(bool on) { m_video.set_translucent(on); }
 
-// WWF widescreen, 4:3 screens (menus, records, bios, logos): fill the black around the
-// original 400 x 254 picture (at ox, oy in the frame) with the picture's own edges, mirrored
+// WWF widescreen, 4:3 screens (menus, records, bios, logos): fill the black beside the
+// original 400 x 254 picture (m_pic43, shown scaled up to the frame's height, pw wide at
+// column ox) with the picture's own edges, mirrored
 // across the border and blurred and darkened more the further out they reach, so the backdrop
 // seems to carry on. Picture only. Blur: a box-filtered pyramid of the 4:3 picture (halves),
 // sampled bilinearly between two levels, from level 1 at the border to level FAR at the frame
 // edge; mirrored text is unreadable from level 1.
-void wunit_machine::fill_sides(int ox, int oy)
+void wunit_machine::fill_sides(int ox, int pw)
 {
 	constexpr int SW = 400, SH = 254, LEVELS = 5;
 	constexpr float FAR = 4.0f, DARK_NEAR = 0.78f, DARK_FAR = 0.42f, REACH = 0.5f;
 	const int w = m_vis_w, h = m_vis_h;
+	const float scale = float(pw) / float(SW);   // frame pixels per picture pixel
 	// level 0: the picture as floats; level k: 2x2 box average of level k-1
 	int lw[LEVELS], lh[LEVELS];
 	lw[0] = SW; lh[0] = SH;
@@ -266,7 +303,7 @@ void wunit_machine::fill_sides(int ox, int oy)
 	for (int k = 0; k < LEVELS; k++) m_fill_lv[k].resize(size_t(lw[k]) * lh[k] * 3);
 	for (int y = 0; y < SH; y++)
 	{
-		const u32 *s = &m_frame[size_t(y + oy) * w + ox];
+		const u32 *s = &m_pic43[size_t(y) * SW];
 		float *d = &m_fill_lv[0][size_t(y) * SW * 3];
 		for (int x = 0; x < SW; x++, d += 3)
 		{
@@ -302,22 +339,22 @@ void wunit_machine::fill_sides(int ox, int oy)
 			out[c] = top * (1 - ty) + bot * ty;
 		}
 	};
-	// reach of the fill at the frame's edges: full blur and darkness there, at the sides and at
-	// the top and bottom alike (so headers mirrored into the few lines above are not readable)
-	const int side = std::max(ox, 1), vert = std::max(oy, 1);
+	// the picture fills the frame's height, so only the sides are filled: full blur and
+	// darkness at the frame's edges
+	const int side = std::max(ox, 1);
 	for (int y = 0; y < h; y++)
 	{
-		const int dy = y < oy ? oy - y : y >= oy + SH ? y - (oy + SH - 1) : 0;   // lines outside
-		// mirrored, and stretched REACH times: the fill only reads the strip of the picture
-		// nearest the border (usually plain backdrop), not logos further in
-		const float v = y < oy ? float(dy - 1) * REACH : y >= oy + SH ? float(SH - 1) - float(dy - 1) * REACH : float(y - oy);
+		const float v = (float(y) + 0.5f) / scale - 0.5f;
 		u32 *row = &m_frame[size_t(y) * w];
 		for (int x = 0; x < w; x++)
 		{
-			const int dx = x < ox ? ox - x : x >= ox + SW ? x - (ox + SW - 1) : 0;
-			if (!dx && !dy) { x = ox + SW - 1; continue; }   // inside the picture: skip the row's middle
-			const float u = x < ox ? float(dx - 1) * REACH : x >= ox + SW ? float(SW - 1) - float(dx - 1) * REACH : float(x - ox);
-			const float t = std::min(1.0f, std::max(float(dx) / float(side), float(dy) / float(vert)));
+			const int dx = x < ox ? ox - x : x >= ox + pw ? x - (ox + pw - 1) : 0;
+			if (!dx) { x = ox + pw - 1; continue; }   // inside the picture: skip the row's middle
+			// mirrored, and stretched REACH times: the fill only reads the strip of the picture
+			// nearest the border (usually plain backdrop), not logos further in
+			const float m = float(dx - 1) / scale * REACH;
+			const float u = x < ox ? m : float(SW - 1) - m;
+			const float t = std::min(1.0f, float(dx) / float(side));
 			const float lv = 1.0f + (FAR - 1.0f) * t;
 			const int k0 = std::min(int(lv), LEVELS - 1), k1 = std::min(k0 + 1, LEVELS - 1);
 			const float f = lv - float(k0);

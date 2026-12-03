@@ -21,6 +21,7 @@ from rev 1.30 with a byte patch (games.cpp wwf_wide_patch):
                 the getup meters park and slide in 120 pixels further out
   WRESTLE.ASM   start position of the camera, CAM_UP lines higher
   DISPLAY.ASM   object pool (700 instead of 350) and main DMA queue moved to free RAM
+  DIAG.ASM      the diagnostics' own padding SCRXFUDGE 56 -> 120, like SCRNXP
 The display start registers (DPYSTRT) are left as they are: the app builds the picture from
 the video RAM itself and only uses them to tell which page is on screen.
 Known limit: Royal Rumble entrants appear at the old screen edges (WRESTLE2.ASM, init
@@ -83,6 +84,10 @@ EDITS = [
     ('WRESTLE2.ASM', '\tcmpi\t[97h,0],a1\r\n', '\tcmpi\t[97h-48,0],a1\t\t;widescreen\r\n', 1),
     ('WRESTLE.ASM', '\tmovi\t[0ffe5h,0],a0', '\tmovi\t[0ffe5h-%d,0],a0\t;widescreen' % CAM_UP, 1),
     ('WRESTLE.ASM', '\tmovi\t[0ffe9h,0],a0', '\tmovi\t[0ffe9h-%d,0],a0\t;widescreen' % CAM_UP, 1),
+    # the diagnostics (boot / CMOS screen, test patterns) draw with the CPU at their own fixed
+    # padding: move it with SCRNXP so they sit in the middle like the rest. The CPU's rows stay
+    # 512 pixels apart, so screen x 392-399 lands at the start of the next row (off screen).
+    ('DIAG.ASM', 'SCRXFUDGE\tequ\t56', 'SCRXFUDGE\tequ\t120\t;widescreen (SCRNXP)', 1),
 ]
 
 tree = sys.argv[1]

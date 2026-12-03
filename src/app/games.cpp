@@ -192,6 +192,14 @@ static const struct { u32 off; u8 from, to; } wwf_wide_patch[] = {
 	{ 0x24a0b, 0x01, 0x02 },   // FF925050 AUDIT.ASM:1016
 	{ 0x24a0c, 0xfe, 0x2e },   // FF925060 AUDIT.ASM:1016
 	{ 0x24a0d, 0x00, 0x01 },   // FF925060 AUDIT.ASM:1016
+	{ 0x2a136, 0x38, 0x78 },   // FF9509B0 DIAG.ASM:4008
+	{ 0x2a14c, 0x38, 0x78 },   // FF950A60 DIAG.ASM:4033
+	{ 0x2a192, 0xc7, 0x87 },   // FF950C90 DIAG.ASM:4058
+	{ 0x2a198, 0x38, 0x78 },   // FF950CC0 DIAG.ASM:4075
+	{ 0x2a1d2, 0x38, 0x78 },   // FF950E90 DIAG.ASM:4123
+	{ 0x2a1d6, 0x38, 0x78 },   // FF950EB0 DIAG.ASM:4124
+	{ 0x2a270, 0x38, 0x78 },   // FF951380 DIAG.ASM:4211
+	{ 0x2a320, 0x38, 0x78 },   // FF951900 DIAG.ASM:4324
 	{ 0x388b2, 0xb0, 0x28 },   // FF9C4590 SCREEN.ASM:106
 	{ 0x388b3, 0x01, 0x02 },   // FF9C4590 SCREEN.ASM:106
 	{ 0x388b4, 0xfe, 0x2e },   // FF9C45A0 SCREEN.ASM:106
