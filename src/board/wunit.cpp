@@ -56,6 +56,7 @@ wunit_machine::wunit_machine(wunit_roms roms, bool wide)
 	// tests: WWF_HOLE_CHECK=1 finds fight pixels the game did not draw (status(), stderr)
 	m_hole_check = m_wide && std::getenv("WWF_HOLE_CHECK") != nullptr;
 	m_video.start(m_roms.gfx.data(), m_roms.gfx.size());
+	set_screen_flashes(true);
 	m_video.dma_irq_cb = [this](int state) { m_maincpu.set_input_line(0, state); };
 
 	m_dcs.start(m_roms.dcs, m_mixer);

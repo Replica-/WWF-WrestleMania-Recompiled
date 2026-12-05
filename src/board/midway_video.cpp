@@ -420,6 +420,26 @@ void midtunit_video_device::dma_w(offs_t offset, u16 data, u16 mem_mask)
 		m_dma_state.endskip = m_dma_register[DMA_LRSKIP];
 	}
 
+	if (m_flash_find && m_dma_state.width == 400 && m_dma_state.height == 256 && m_dma_state.palette == 0
+		&& (m_dma_state.color == 0x11 || m_dma_state.color == 0x1b)
+		&& m_dma_state.xstep == 0x100 && m_dma_state.ystep == 0x100 && !(command & 0x80))
+	{
+		// a screen flash (set_screen_flash): skipped, or widened to the whole screen; it takes
+		// the blitter its original time
+		m_flash_count++;
+		pixels = 400 * 256;
+		if (m_flash_on)
+		{
+			if (m_flash_w)
+			{
+				m_dma_state.xpos = (m_dma_state.xpos - m_flash_dx) & XPOSMASK;
+				m_dma_state.width = m_flash_w;
+				m_dma_state.height = m_flash_h;
+			}
+			draw(command, bpp);
+		}
+		goto skipdma;
+	}
 	if (m_translucent && dither_candidate(gfxoffset))
 		draw_dither(command, bpp, gfxoffset);
 	else

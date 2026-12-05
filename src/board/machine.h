@@ -77,4 +77,8 @@ public:
 	// widescreen: fill the black around screens the game draws 4:3 (menus, records, logos)
 	// with their own edges, mirrored, blurred and darkened; picture only
 	virtual void set_side_fill(bool on) { (void)on; }
+	// the game's full-screen white / red flashes; false: not shown (photosensitivity).
+	// Picture only, the game runs the same
+	virtual void set_screen_flashes(bool on) { (void)on; }
+	virtual u32 screen_flash_count() const { return 0; }   // tests
 };

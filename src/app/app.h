@@ -38,6 +38,8 @@ struct config
 	bool soft_shadows = true;
 	// widescreen: fill around the 4:3 screens (menus, records, logos) with their own edges
 	bool side_fill = true;
+	// WWF: the game's full-screen white / red flashes (off: photosensitivity)
+	bool screen_flashes = true;
 	int aspect = 0;               // 0 = 4:3, 1 = 16:9, 2 = 16:10, 3 = fill window
 	bool use_opengl = true;
 	float volume = 0.8f;
@@ -173,6 +175,9 @@ private:
 
 	// menu state
 	int m_page = 0, m_row = 0, m_scroll = 0;
+	// settings: false = the category tabs have the focus (left / right change the category),
+	// true = the rows of the category (down or Enter from the tabs; up from the top row returns)
+	bool m_in_rows = false;
 	int m_capture_act = -1, m_capture_player = 0;   // rebinding
 	u32 m_capture_until = 0;
 	int m_ctrl_player = 0;                // controls page: player shown

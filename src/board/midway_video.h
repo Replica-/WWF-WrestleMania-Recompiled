@@ -32,6 +32,14 @@ public:
 	// the game are unchanged. Call after start().
 	void set_translucent(bool on);
 	bool translucent() const { return m_translucent; }
+	// WWF screen flashes (WRESTLE2.ASM flash_white / flash_red: one blit of a single colour over
+	// the 400 x 256 screen, for a frame). find: recognise them at all (WWF only). on: false
+	// skips them (photosensitivity option). wide_dx/w/h: draw them that many pixels further
+	// left and that size instead (widescreen: the whole 640 x 302 screen); 0 keeps them as they
+	// are. The game's timing is unchanged either way (the blit still takes its original time).
+	void set_screen_flash(bool find, bool on, int wide_dx = 0, int wide_w = 0, int wide_h = 0)
+	{ m_flash_find = find; m_flash_on = on; m_flash_dx = wide_dx; m_flash_w = wide_w; m_flash_h = wide_h; }
+	u32 m_flash_count = 0;                // flashes seen (tests)
 	void next_frame() { m_tr_now++; }     // once per captured frame
 	// video RAM pixel idx (with its value cur) is inside a dither: mix colours bg and col
 	bool translucent_at(size_t idx, u16 cur, u16 &bg, u16 &col) const;
@@ -93,6 +101,8 @@ private:
 	bool dither_candidate(u32 gfxoffset);
 	void draw_dither(int command, int bpp, u32 gfxoffset);
 	bool m_translucent = false;
+	bool m_flash_find = false, m_flash_on = true;
+	int m_flash_dx = 0, m_flash_w = 0, m_flash_h = 0;
 	u32 m_tr_now = 1;
 	std::unordered_map<u32, bool> m_dither;          // image (ROM offset) -> is a dither
 	std::vector<u32> m_tr_stamp;                     // per video RAM pixel: frame it was marked

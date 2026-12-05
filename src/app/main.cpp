@@ -162,6 +162,7 @@ static void save_config(const std::string &path, config &c)
 	     "\n# 0: one present per game frame (~54.7 Hz, best with G-Sync / FreeSync)\nsmooth_camera=" << c.smooth
 	  << "\n# soft_shadows=1: half-transparent shadows; 0: the arcade's checkerboard\nsoft_shadows=" << c.soft_shadows
 	  << "\n# side_fill=1: widescreen, fill around the 4:3 screens with their own edges (mirrored, blurred); 0: black\nside_fill=" << c.side_fill
+	  << "\n# screen_flashes=0: no full-screen white / red flashes (big hits, knockouts), for photosensitivity\nscreen_flashes=" << c.screen_flashes
 	  << "\n# opengl=0 usa el renderizador SDL basico (sin shaders)\nopengl=" << c.use_opengl
 	  << "\n\n[audio]\nvolume=" << c.volume
 	  << "\n\n[red]\nport=" << c.net_port << "\ninput_delay=" << c.net_delay << "\nlast_host=" << c.net_host
@@ -200,6 +201,7 @@ static void load_config(const std::string &path, config &c)
 		else if (k == "smooth_camera") c.smooth = iv != 0;
 		else if (k == "soft_shadows") c.soft_shadows = iv != 0;
 		else if (k == "side_fill") c.side_fill = iv != 0;
+		else if (k == "screen_flashes") c.screen_flashes = iv != 0;
 		else if (k == "scanline_strength") c.scan_strength = std::clamp(float(atof(v.c_str())), 0.0f, 1.0f);
 		else if (k == "opengl") c.use_opengl = iv != 0;
 		else if (k == "port") c.net_port = std::clamp(iv, 1024, 65535);
@@ -719,6 +721,7 @@ bool app::start_game(int index, bool net_client)
 	}
 	m_mach->set_translucent_shadows(m_cfg.soft_shadows);
 	m_mach->set_side_fill(m_cfg.side_fill);
+	m_mach->set_screen_flashes(m_cfg.screen_flashes);
 	m_version = m_cat->version_label(g);
 	if (!net_client)
 	{

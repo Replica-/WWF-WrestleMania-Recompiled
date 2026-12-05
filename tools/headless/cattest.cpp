@@ -26,6 +26,8 @@ int main(int argc, char **argv)
 		if (getenv("SHADOWS")) m->set_translucent_shadows(atoi(getenv("SHADOWS")) != 0);
 		// SIDEFILL=0: black around the 4:3 screens (the app's "Fill 4:3 screens" off)
 		if (getenv("SIDEFILL")) m->set_side_fill(atoi(getenv("SIDEFILL")) != 0);
+		// FLASHES=0: no full-screen flashes (the app's "Screen flashes" off)
+		if (getenv("FLASHES")) m->set_screen_flashes(atoi(getenv("FLASHES")) != 0);
 		// RCMOD=<module.so>: run with the statically recompiled program
 		if (const char *mod = getenv("RCMOD"))
 		{
@@ -302,7 +304,16 @@ int main(int argc, char **argv)
 			{ static FILE *wf = getenv("WAVOUT") ? fopen(getenv("WAVOUT"), "wb") : nullptr; if (wf) { for (float v : a) { short x = short(std::max(-1.f, std::min(1.f, v)) * 32767); fwrite(&x, 2, 1, wf); } fflush(wf); } }
 			for (float v : a) peak = std::max(peak, double(std::fabs(v)));
 			a.clear();
-			if (f % every == 0 && f >= dump_from)
+			// screen flashes: print each; FLASHSHOT=n also writes the pictures of the first n
+			// flashes (that frame and the two after it, the flash shows on the next page)
+			static u32 flashes_seen = 0; static int flash_shot_until = 0, flash_shots = 0;
+			if (u32 fc = m->screen_flash_count(); fc != flashes_seen)
+			{
+				flashes_seen = fc;
+				printf("flash %u at frame %d\n", fc, f);
+				if (getenv("FLASHSHOT") && flash_shots++ < atoi(getenv("FLASHSHOT"))) flash_shot_until = f + 2;
+			}
+			if ((f % every == 0 && f >= dump_from) || f <= flash_shot_until)
 			{
 				printf("frame %d pc=%08x %s peak=%.3f\n", f, m->pc(), m->status().c_str(), peak); fflush(stdout); peak = 0;
 				char fn[512]; snprintf(fn, sizeof fn, "%s_%05d.ppm", out, f);

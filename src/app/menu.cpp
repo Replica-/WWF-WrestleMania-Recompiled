@@ -22,7 +22,7 @@ enum { K_ACTION, K_CHOICE, K_TOGGLE, K_SLIDER, K_BIND, K_INFO };
 enum
 {
 	R_RESUME, R_RESET, R_SHOT, R_TEST, R_LAUNCHER, R_QUIT,
-	R_SHADER, R_SCAN, R_ASPECT, R_INTEGER, R_SMOOTH, R_SHADOWS, R_SIDEFILL, R_FULL, R_VOLUME,
+	R_SHADER, R_SCAN, R_ASPECT, R_INTEGER, R_SMOOTH, R_SHADOWS, R_SIDEFILL, R_FLASHES, R_FULL, R_VOLUME,
 	R_PLAYER, R_BIND, R_HK_MENU, R_HK_SHADER, R_RESET_KEYS,
 	R_FREE, R_COUNTRY,
 	R_LANG, R_ROMDIR, R_RESCAN, R_RECOMP, R_ABOUT,
@@ -126,6 +126,10 @@ std::vector<app::row> app::page_rows(int page)
 			    tr("Menus, records y logos (que el juego dibuja en 4:3): los lados se rellenan con sus bordes, reflejados y difuminados. Sin ello: negro.",
 			       "Menus, records and logos (the game draws them 4:3): the sides are filled with their own edges, mirrored and blurred. Off: black."),
 			    "", m_cfg.side_fill);
+			add(R_FLASHES, K_TOGGLE, tr("Destellos de pantalla", "Screen flashes"),
+			    tr("La pantalla entera destella en blanco con los golpes fuertes y en rojo con un K.O. Desactivalo si te molestan las luces intermitentes (fotosensibilidad).",
+			       "The whole screen flashes white on big hits and red on a knockout. Turn it off if flashing lights bother you (photosensitivity)."),
+			    "", m_cfg.screen_flashes);
 			add(R_FULL, K_TOGGLE, tr("Pantalla completa", "Fullscreen"), tr("Tambien con F11 o Alt+Intro.", "Also with F11 or Alt+Enter."), "", m_cfg.fullscreen);
 			r.push_back(row{ R_VOLUME, K_SLIDER, tr("Volumen", "Volume"), std::to_string(int(m_cfg.volume * 100 + 0.5f)) + "%", tr("Tambien con - y +.", "Also with - and +."), false, m_cfg.volume });
 			break;
@@ -203,6 +207,10 @@ void app::row_change(const row &r, int d)
 			m_cfg.side_fill = d ? d > 0 : !m_cfg.side_fill;
 			if (m_mach) m_mach->set_side_fill(m_cfg.side_fill);
 			break;
+		case R_FLASHES:
+			m_cfg.screen_flashes = d ? d > 0 : !m_cfg.screen_flashes;
+			if (m_mach) m_mach->set_screen_flashes(m_cfg.screen_flashes);
+			break;
 		case R_FULL: m_cfg.fullscreen = d ? d > 0 : !m_cfg.fullscreen; apply_fullscreen(); break;
 		case R_VOLUME: m_cfg.volume = std::clamp(m_cfg.volume + 0.1f * fwd, 0.0f, 1.0f); if (!d && m_cfg.volume >= 0.99f) m_cfg.volume = 0; break;
 		case R_PLAYER: m_ctrl_player = (m_ctrl_player + fwd + PLAYERS) % PLAYERS; break;
@@ -273,6 +281,7 @@ void app::open_pause_menu()
 	m_page = 0;
 	m_row = 0;
 	m_scroll = 0;
+	m_in_rows = false;
 	if (m_audio) SDL_ClearQueuedAudio(m_audio);
 }
 
@@ -331,7 +340,7 @@ void app::launcher_key(int k)
 		else message(m_why[size_t(m_sel)], 6000);
 	}
 	else if (m_sel == ng + 1) { m_screen = screen::setup; m_setup_row = 0; refresh_availability(); }
-	else if (m_sel == ng + 2) { m_screen = screen::settings; m_page = 0; m_row = 0; m_scroll = 0; }
+	else if (m_sel == ng + 2) { m_screen = screen::settings; m_page = 0; m_row = 0; m_scroll = 0; m_in_rows = false; }
 	else if (m_sel == ng + 3) m_screen = screen::about;
 	else m_quit = true;
 }
@@ -344,24 +353,53 @@ void app::pages_key(int k)
 	int n = int(rows.size());
 	auto selectable = [&](int i) { return rows[size_t(i)].kind != K_INFO; };
 	auto tab = [&](int d) { m_page = (m_page + d + int(pages.size())) % int(pages.size()); m_row = 0; m_scroll = 0; };
+	auto first_row = [&]() { int i = 0; while (i < n && !selectable(i)) i++; return i; };
+	auto last_row = [&]() { int i = n - 1; while (i >= 0 && !selectable(i)) i--; return i; };
 	if (m_row >= n) m_row = std::max(0, n - 1);
+	if (!m_in_rows)
+	{
+		// the category tabs have the focus
+		switch (k)
+		{
+			case UK_LEFT: case UK_PREV: tab(-1); break;
+			case UK_RIGHT: case UK_NEXT: tab(1); break;
+			case UK_DOWN: case UK_OK:
+				if (first_row() < n) { m_in_rows = true; m_row = first_row(); m_scroll = 0; }
+				break;
+			case UK_BACK:
+				if (m_menu_open) close_menu();
+				else m_screen = screen::launcher;
+				break;
+		}
+		return;
+	}
 	switch (k)
 	{
-		case UK_UP: case UK_DOWN:
+		case UK_UP:
 		{
-			int d = k == UK_UP ? -1 : 1;
-			for (int i = 0; i < n; i++) { m_row = (m_row + d + n) % n; if (selectable(m_row)) break; }
+			// above the first row: back to the category tabs
+			if (m_row <= first_row()) { m_in_rows = false; m_scroll = 0; break; }
+			int i = m_row - 1;
+			while (i > 0 && !selectable(i)) i--;
+			if (selectable(i)) m_row = i;
 			break;
 		}
-		case UK_PREV: tab(-1); break;
-		case UK_NEXT: tab(1); break;
+		case UK_DOWN:
+		{
+			int i = m_row + 1;
+			while (i < n && !selectable(i)) i++;
+			if (i <= last_row()) m_row = i;
+			break;
+		}
+		case UK_PREV: tab(-1); m_in_rows = false; break;
+		case UK_NEXT: tab(1); m_in_rows = false; break;
 		case UK_LEFT: case UK_RIGHT:
 		{
-			if (n == 0 || !selectable(m_row)) { tab(k == UK_LEFT ? -1 : 1); break; }
+			// change the selected option; rows without values (actions, keys) ignore it
+			if (n == 0 || !selectable(m_row)) break;
 			const row &r = rows[size_t(m_row)];
-			if (r.kind == K_ACTION || r.kind == K_BIND) tab(k == UK_LEFT ? -1 : 1);
-			else if (r.id == R_ROMDIR) tab(k == UK_LEFT ? -1 : 1);
-			else row_change(r, k == UK_LEFT ? -1 : 1);
+			if (r.kind == K_ACTION || r.kind == K_BIND || r.id == R_ROMDIR) break;
+			row_change(r, k == UK_LEFT ? -1 : 1);
 			break;
 		}
 		case UK_OK:
@@ -449,7 +487,11 @@ void app::draw_footer(ui_canvas &c, bool tabs)
 	float x = 36 * S;
 	chip(c, x, y, pad ? "A" : tr("Intro", "Enter"), tr("Aceptar", "Accept"));
 	chip(c, x, y, pad ? "B" : "Esc", tr("Volver", "Back"));
-	if (tabs) { chip(c, x, y, pad ? "LB / RB" : "Tab", tr("Pestana", "Tab")); chip(c, x, y, pad ? tr("Izq / Der", "Left / Right") : "< >", tr("Cambiar", "Change")); }
+	if (tabs)
+	{
+		chip(c, x, y, pad ? "LB / RB" : "Tab", tr("Pestana", "Tab"));
+		chip(c, x, y, pad ? tr("Izq / Der", "Left / Right") : "< >", m_in_rows ? tr("Cambiar", "Change") : tr("Categoria", "Category"));
+	}
 	else if (m_screen == screen::launcher) chip(c, x, y, pad ? "Y" : "N", tr("Juego en red", "Online game"));
 }
 
@@ -767,6 +809,8 @@ void app::draw_pages(ui_canvas &c)
 		{
 			c.fill_v(tx, ty, w, 42 * S, 9 * S, { 90, 14, 18 }, 0.6f, kFrame, 0.6f);
 			c.fill_h(tx + 10 * S, ty + 39 * S, w - 20 * S, 3 * S, 1.5f * S, kAccent, 1, kAccent, 1);
+			// the tabs have the focus: outline the current one
+			if (!m_in_rows) c.outline(tx, ty, w, 42 * S, 9 * S, 2 * S, kAccent, 0.75f + 0.25f * std::sin(SDL_GetTicks() / 250.0f));
 		}
 		c.text(F_HEAD, 24 * S, tx + 17 * S, ty + 7 * S, nm, i == m_page ? kWhite : kDim, 1, 0, 1 * S);
 		tx += w + 8 * S;
@@ -787,7 +831,7 @@ void app::draw_pages(ui_canvas &c)
 	{
 		const row &r = rows[size_t(i)];
 		float ry = ry0 + (i - m_scroll) * rh;
-		bool s = i == m_row && r.kind != K_INFO;
+		bool s = m_in_rows && i == m_row && r.kind != K_INFO;
 		if (s)
 		{
 			c.fill_h(rx0, ry, rx1 - rx0, rh - 5 * S, 9 * S, kAccent, 0.26f, kAccent, 0.05f);
@@ -849,7 +893,11 @@ void app::draw_pages(ui_canvas &c)
 	if (m_scroll + vis < n) c.tri_v(px + pw / 2, ry0 + vis * rh + 3 * S, 8 * S, 1, kAccent, 0.9f);
 	// help for the selected row
 	c.hline(rx0, rx1, py + ph - 78 * S, kAccent, 0.25f);
-	if (n) c.text_wrap(F_BODY, 21 * S, rx0 + 4 * S, py + ph - 70 * S, rx1 - rx0 - 8 * S, rows[size_t(m_row)].help, kDim, 1, 1.2f);
+	if (!m_in_rows)
+		c.text_wrap(F_BODY, 21 * S, rx0 + 4 * S, py + ph - 70 * S, rx1 - rx0 - 8 * S,
+		            tr("Izquierda / derecha: categoria. Abajo o Intro / A: sus opciones (arriba desde la primera vuelve aqui).",
+		               "Left / right: category. Down or Enter / A: its options (up from the first one comes back here)."), kDim, 1, 1.2f);
+	else if (n) c.text_wrap(F_BODY, 21 * S, rx0 + 4 * S, py + ph - 70 * S, rx1 - rx0 - 8 * S, rows[size_t(m_row)].help, kDim, 1, 1.2f);
 	// capture / edit boxes
 	if (ui_capturing())
 	{

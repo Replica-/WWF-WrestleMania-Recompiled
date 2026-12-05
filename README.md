@@ -74,6 +74,12 @@ CRC32 and extracts what the game needs when it starts. A build from source
   is filled with the strip of the screen nearest each border, mirrored and stretched, blurred
   and darkened more the further out it reaches (`wunit.cpp` fill_sides), so the backdrop seems
   to carry on. Picture only, worked out every frame, so it follows wipes and animations.
+* **Screen flashes** (Video menu, on by default; `screen_flashes`): the game flashes the whole
+  screen white for a frame on big hits (some uppercuts and special moves, fireworks) and red
+  when a wrestler is knocked out, again on every hit after that. In widescreen they cover the
+  whole 640 x 302 screen, not just the original 400 x 256 in the middle. **Turn it off if
+  flashing lights bother you (photosensitivity)**: the flashes are not drawn; the game runs
+  exactly the same. (`midway_video.cpp` recognises the flash blit: one colour, 400 x 256.)
 
 ## Static recompilation (from your ROMs)
 

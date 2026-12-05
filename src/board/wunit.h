@@ -57,6 +57,13 @@ public:
 	bool camera(double &x, double &y) const override;
 	void set_translucent_shadows(bool on) override;
 	void set_side_fill(bool on) override { m_side_fill = on; }
+	// widescreen: the flashes cover the whole 640 x 302 screen, not the original 400 x 256
+	void set_screen_flashes(bool on) override
+	{
+		if (m_wide) m_video.set_screen_flash(true, on, WIDE_PAD, WIDE_W, WIDE_H);
+		else m_video.set_screen_flash(true, on);
+	}
+	u32 screen_flash_count() const override { return m_video.m_flash_count; }
 	// measured with cattest CAMLOG: a picture shows the camera of two frames before
 	int camera_lag() const override { return 2; }
 	// the status bar (names, energy bars, clock): the top 46 lines of the original 400 pixel
