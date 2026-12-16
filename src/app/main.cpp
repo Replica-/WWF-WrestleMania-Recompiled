@@ -738,14 +738,19 @@ cabinet_inputs app::gather_inputs()
 			// Start alone opens the menu (HKM_START): it is no game input then
 			auto down = [&](int in) { return !(m_cfg.hk_menu == HKM_START && in == SDL_CONTROLLER_BUTTON_START) && pad_input_down(c, in); };
 			for (int a = 0; a < ACT_COUNT; a++) v[a] = v[a] || down(m_cfg.pad[a][0]) || down(m_cfg.pad[a][1]);
-			// start and coin on the same pad button (Steam Deck: View): a press drops a coin,
-			// then presses start while held, like the shared key below
+			// start and coin on the same pad button (Steam Deck: View): one tap drops a coin,
+			// then presses start by itself (the sequence finishes after the button is let go)
 			int ps = m_cfg.pad[ACT_START][0];
-			if (ps != PAD_NONE && ps == m_cfg.pad[ACT_COIN][0] && down(ps))
+			if (ps != PAD_NONE && ps == m_cfg.pad[ACT_COIN][0])
 			{
-				int t = m_pad_hold[p]++;
-				v[ACT_COIN] = t < 6;
-				v[ACT_START] = t >= 12;
+				bool held = down(ps);
+				if (held || (m_pad_hold[p] > 0 && m_pad_hold[p] < 20))
+				{
+					int t = m_pad_hold[p]++;
+					v[ACT_COIN] = t < 6;
+					v[ACT_START] = t >= 12 && t < 20;
+				}
+				else { m_pad_hold[p] = 0; v[ACT_COIN] = v[ACT_START] = false; }
 			}
 			else m_pad_hold[p] = 0;
 			int ax = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), ay = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
