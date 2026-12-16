@@ -101,7 +101,15 @@ static bool load_gl(std::string &err)
 
 void output_rect(int ww, int wh, int w, int h, bool integer, float aspect, int &x, int &y, int &dw, int &dh)
 {
-	if (aspect <= 0)
+	if (aspect < 0)
+	{
+		// cover: keep the shape (-aspect) and fill the whole window, cropping what overflows
+		// (the rectangle runs past the window's edges; the viewport / renderer clips it)
+		float a = -aspect;
+		dh = wh; dw = int(wh * a + 0.5f);
+		if (dw < ww) { dw = ww; dh = int(ww / a + 0.5f); }
+	}
+	else if (aspect == 0)
 	{
 		dw = ww; dh = wh;
 		if (integer && h > 0) dh = std::max(1, wh / h) * h;

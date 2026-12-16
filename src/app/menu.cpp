@@ -41,14 +41,15 @@ struct app::row
 
 static const char *aspect_name(int a)
 {
-	static const char *es[4] = { "4:3 original", "16:9 panoramico", "16:10 panoramico", "Llenar la ventana" };
-	static const char *en[4] = { "4:3 original", "16:9 widescreen", "16:10 widescreen", "Fill the window" };
-	return (g_lang_en ? en : es)[std::clamp(a, 0, 3)];
+	static const char *es[ASPECT_COUNT] = { "4:3 original", "16:9 panoramico", "16:10 panoramico", "Llenar la ventana", "Llenar, recortar lados" };
+	static const char *en[ASPECT_COUNT] = { "4:3 original", "16:9 widescreen", "16:10 widescreen", "Fill the window", "Fill, crop the sides" };
+	return (g_lang_en ? en : es)[std::clamp(a, 0, ASPECT_COUNT - 1)];
 }
 static const char *hk_menu_name(int v)
 {
 	static const char *n[HKM_COUNT] = { "Back + Start", "Guide", "L3 + R3" };
-	return n[std::clamp(v, 0, HKM_COUNT - 1)];
+	static const char *deck[HKM_COUNT] = { "View + Menu", "Steam", "L3 + R3" };
+	return (g_steam_deck ? deck : n)[std::clamp(v, 0, HKM_COUNT - 1)];
 }
 static const char *hk_shader_name(int v)
 {
@@ -112,7 +113,7 @@ std::vector<app::row> app::page_rows(int page)
 			    tr("Nitido, suavizado, scanlines o CRT (tambien F4 o el atajo del mando).", "Sharp, smooth, scanlines or CRT (also F4 or the pad shortcut)."), shader_name(m_cfg.shader));
 			r.push_back(row{ R_SCAN, K_SLIDER, tr("Intensidad de las scanlines", "Scanline strength"), std::to_string(int(m_cfg.scan_strength * 100 + 0.5f)) + "%",
 			                 tr("Solo con el filtro Scanlines.", "Scanlines filter only."), false, m_cfg.scan_strength });
-			add(R_ASPECT, K_CHOICE, tr("Forma de la imagen", "Picture shape"), tr("4:3 como el monitor original, o estirada a panoramico (F7).", "4:3 like the original monitor, or stretched to widescreen (F7)."), aspect_name(m_cfg.aspect));
+			add(R_ASPECT, K_CHOICE, tr("Forma de la imagen", "Picture shape"), tr("4:3 como el monitor original, estirada a panoramico, o llenando la pantalla sin deformar (recorta los lados; Steam Deck) (F7).", "4:3 like the original monitor, stretched to widescreen, or filling the screen without stretching (crops the sides; Steam Deck) (F7)."), aspect_name(m_cfg.aspect));
 			add(R_INTEGER, K_TOGGLE, tr("Escalado entero", "Integer scaling"), tr("Pixeles todos iguales (bandas a los lados); si no, llena la pantalla (F5).", "Every pixel the same size (bars at the sides); otherwise fills the screen (F5)."), "", m_cfg.integer_scale);
 			add(R_SMOOTH, K_TOGGLE, tr("Camara suave", "Smooth camera"),
 			    tr("Imagen a la frecuencia del monitor (vsync); el decorado sigue a la camara entre fotogramas. Sin ella: ~54.7 Hz como la placa (mejor con G-Sync / FreeSync).",
@@ -196,7 +197,7 @@ void app::row_change(const row &r, int d)
 	{
 		case R_SHADER: m_cfg.shader = (m_cfg.shader + fwd + kNumShaders) % kNumShaders; break;
 		case R_SCAN: m_cfg.scan_strength = std::clamp(m_cfg.scan_strength + 0.1f * fwd, 0.0f, 1.0f); if (!d && m_cfg.scan_strength >= 0.99f) m_cfg.scan_strength = 0; break;
-		case R_ASPECT: m_cfg.aspect = (m_cfg.aspect + fwd + 4) % 4; break;
+		case R_ASPECT: m_cfg.aspect = (m_cfg.aspect + fwd + ASPECT_COUNT) % ASPECT_COUNT; break;
 		case R_INTEGER: m_cfg.integer_scale = d ? d > 0 : !m_cfg.integer_scale; break;
 		case R_SMOOTH: m_cfg.smooth = d ? d > 0 : !m_cfg.smooth; break;
 		case R_SHADOWS:

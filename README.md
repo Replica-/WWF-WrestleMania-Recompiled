@@ -50,7 +50,14 @@ CRC32 and extracts what the game needs when it starts. A build from source
 * Every key (per player, 2 players) and every pad button can be remapped; pad shortcuts for the
   menu (Back+Start, Guide or L3+R3) and to change the filter while playing
 * OpenGL 2.1 / GLES 2 shaders: sharp, smooth, scanlines, CRT, curved CRT; integer
-  (pixel perfect) scaling; 4:3, 16:9, 16:10 or fill
+  (pixel perfect) scaling; 4:3, 16:9, 16:10, fill (stretch) or fill and crop the sides
+* **Steam Deck**: detected (`SteamDeck=1`, which Steam sets for native and Proton games; or
+  `--deck`). On the first run the defaults suit its 1280x800 screen: fullscreen, and the wide
+  picture (about 1.79:1) fills the 16:10 screen without stretching or black bars, about 35 game
+  columns cropped at each side (status bar, names and clock stay whole). The triggers are bound
+  too (L2 block, R2 run) besides the usual layout (X punch, Y power punch, A kick, B power kick,
+  L1 block, R1 run; View+Menu opens the menu), and the menus use the Deck's button names. On any
+  PC: Video > Picture shape > "Fill, crop the sides" (`aspect=4`)
 * Online play for 2 players: lockstep over UDP, with ROM fingerprint and desync detection
 * NVRAM, screenshots (F12), extra ROM folder, even frame pacing at the board's ~54.7 Hz
 * **Smooth camera** (Video menu, on by default; `smooth_camera` in `wwf_recomp.ini`): the

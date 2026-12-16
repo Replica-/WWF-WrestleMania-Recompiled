@@ -23,6 +23,11 @@ enum { PAD_NONE = -1, PAD_LT = 100, PAD_RT = 101 };
 // pad shortcuts
 enum { HKM_BACK_START, HKM_GUIDE, HKM_L3_R3, HKM_COUNT };
 enum { HKS_NONE, HKS_R3, HKS_L3, HKS_BACK_RB, HKS_BACK_LB, HKS_COUNT };
+// picture shapes (config::aspect)
+constexpr int ASPECT_COUNT = 5;
+// running on a Steam Deck (Steam sets SteamDeck=1, also for Proton games), or --deck:
+// first-run defaults for its 1280x800 screen and its controls, and its button names
+extern bool g_steam_deck;
 
 struct config
 {
@@ -40,7 +45,7 @@ struct config
 	bool side_fill = true;
 	// WWF: the game's full-screen white / red flashes (off: photosensitivity)
 	bool screen_flashes = true;
-	int aspect = 0;               // 0 = 4:3, 1 = 16:9, 2 = 16:10, 3 = fill window
+	int aspect = 0;               // 0 = 4:3, 1 = 16:9, 2 = 16:10, 3 = fill window (stretch), 4 = fill, crop the sides
 	bool use_opengl = true;
 	float volume = 0.8f;
 	int net_port = 7845;
@@ -56,6 +61,7 @@ struct config
 	config() { reset_keys(); reset_pad(); }
 	void reset_keys();
 	void reset_pad();
+	void deck_defaults();         // Steam Deck: fullscreen, fill the 16:10 screen, triggers bound
 };
 
 const char *action_name(int a);          // localised
@@ -96,11 +102,13 @@ private:
 	void fit_params(int ww, int wh, bool &integer, float &aspect) const;
 	void frame_stats(double t_start, double t_emu);
 	// "4:3 original" follows the machine (WWF widescreen is wider than 4:3)
+	// "fill, crop" (4): negative = the game's own shape, covering the window (output_rect)
 	float aspect_value() const
 	{
-		static const float a[4] = { 4.0f / 3.0f, 16.0f / 9.0f, 16.0f / 10.0f, 0.0f };
-		int i = std::clamp(m_cfg.aspect, 0, 3);
+		static const float a[ASPECT_COUNT] = { 4.0f / 3.0f, 16.0f / 9.0f, 16.0f / 10.0f, 0.0f, -4.0f / 3.0f };
+		int i = std::clamp(m_cfg.aspect, 0, ASPECT_COUNT - 1);
 		if (i == 0 && m_mach) return m_mach->display_aspect();
+		if (i == 4 && m_mach) return -m_mach->display_aspect();
 		return a[i];
 	}
 	void save_screenshot(const u32 *px, int w, int h);

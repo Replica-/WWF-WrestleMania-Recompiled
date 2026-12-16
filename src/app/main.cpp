@@ -71,6 +71,28 @@ void config::reset_pad()
 	std::memcpy(pad, def, sizeof(pad));
 }
 
+bool g_steam_deck = false;
+
+// Steam Deck, first run: fullscreen on its 1280x800 (16:10) screen, the wide picture filling it
+// without stretching (a few columns cropped at each side; the status bar stays whole), the
+// triggers bound too (L2 block, R2 run: comfortable on the Deck's grips). The face buttons and
+// bumpers keep the pad layout (Steam Input presents the Deck as an Xbox-style pad).
+void config::deck_defaults()
+{
+	fullscreen = true;
+	aspect = 4;
+	pad[ACT_BLOCK][1] = PAD_LT;
+	pad[ACT_RUN][1] = PAD_RT;
+}
+
+static bool detect_steam_deck()
+{
+	const char *d = getenv("SteamDeck");
+	if (d && std::strcmp(d, "1") == 0) return true;
+	const char *os = getenv("SteamOS");
+	return os && std::strcmp(os, "1") == 0;
+}
+
 const char *action_name(int a)
 {
 	static const char *es[ACT_COUNT] = { "Arriba", "Abajo", "Izquierda", "Derecha", "Punetazo", "Bloqueo", "Punetazo fuerte", "Patada", "Patada fuerte", "Correr", "Start", "Moneda" };
@@ -81,6 +103,18 @@ const char *action_name(int a)
 
 const char *pad_input_name(int p)
 {
+	if (g_steam_deck)
+		switch (p)
+		{
+			// the Deck's own labels
+			case PAD_LT: return "L2";
+			case PAD_RT: return "R2";
+			case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return "L1";
+			case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return "R1";
+			case SDL_CONTROLLER_BUTTON_BACK: return "View";
+			case SDL_CONTROLLER_BUTTON_START: return "Menu";
+			case SDL_CONTROLLER_BUTTON_GUIDE: return "Steam";
+		}
 	switch (p)
 	{
 		case PAD_NONE: return "-";
@@ -156,7 +190,7 @@ static void save_config(const std::string &path, config &c)
 	  << "\n# extra folder with ROMs (roms/ next to the program is always searched)\nrom_dir=" << c.rom_dir
 	  << "\n\n[video]\nscale=" << c.scale << "\nfullscreen=" << c.fullscreen
 	  << "\n# shader: 0 nitido, 1 suavizado, 2 scanlines, 3 CRT, 4 CRT curvo\nshader=" << c.shader
-	  << "\n# aspect: 0 = 4:3 original, 1 = 16:9, 2 = 16:10, 3 = llenar ventana\naspect=" << c.aspect << "\ninteger_scale=" << c.integer_scale
+	  << "\n# aspect: 0 = 4:3 original, 1 = 16:9, 2 = 16:10, 3 = llenar ventana (estirar), 4 = llenar, recortar lados (Steam Deck)\naspect=" << c.aspect << "\ninteger_scale=" << c.integer_scale
 	  << "\nscanline_strength=" << c.scan_strength
 	  << "\n# smooth_camera=1: present every display refresh (vsync) and move the picture with the camera between game frames;"
 	     "\n# 0: one present per game frame (~54.7 Hz, best with G-Sync / FreeSync)\nsmooth_camera=" << c.smooth
@@ -196,7 +230,7 @@ static void load_config(const std::string &path, config &c)
 		else if (k == "scale") c.scale = std::clamp(iv, 1, 8);
 		else if (k == "fullscreen") c.fullscreen = iv != 0;
 		else if (k == "shader") c.shader = std::clamp(iv, 0, kNumShaders - 1);
-		else if (k == "aspect") c.aspect = std::clamp(iv, 0, 3);
+		else if (k == "aspect") c.aspect = std::clamp(iv, 0, ASPECT_COUNT - 1);
 		else if (k == "integer_scale") c.integer_scale = iv != 0;
 		else if (k == "smooth_camera") c.smooth = iv != 0;
 		else if (k == "soft_shadows") c.soft_shadows = iv != 0;
@@ -398,6 +432,7 @@ void app::fit_params(int ww, int wh, bool &integer, float &aspect) const
 {
 	integer = m_cfg.integer_scale;
 	aspect = aspect_value();
+	if (m_cfg.aspect == 4) { integer = false; return; }   // fill, crop: covers the window
 	if (!m_mach || m_cfg.aspect != 0 || ww <= 0 || wh <= 0) return;
 	float ma = m_mach->display_aspect();
 	if (ma < 1.5f) return;
@@ -610,7 +645,7 @@ void app::poll_events()
 				if (k == SDLK_F12 || k == SDLK_PRINTSCREEN) { m_shot = true; break; }
 				if (k == SDLK_F4) { next_shader((e.key.keysym.mod & KMOD_SHIFT) ? -1 : 1); break; }
 				if (k == SDLK_F5) { m_cfg.integer_scale = !m_cfg.integer_scale; message(m_cfg.integer_scale ? tr("Escalado entero: SI", "Integer scaling: ON") : tr("Escalado entero: NO", "Integer scaling: OFF")); break; }
-				if (k == SDLK_F7) { m_cfg.aspect = (m_cfg.aspect + 1) % 4; message(tr("Aspecto cambiado (menu > Video)", "Aspect changed (menu > Video)"), 1500); break; }
+				if (k == SDLK_F7) { m_cfg.aspect = (m_cfg.aspect + 1) % ASPECT_COUNT; message(tr("Aspecto cambiado (menu > Video)", "Aspect changed (menu > Video)"), 1500); break; }
 				if (k == SDLK_MINUS || k == SDLK_KP_MINUS) { m_cfg.volume = std::max(0.0f, m_cfg.volume - 0.1f); message(tr("Volumen ", "Volume ") + std::to_string(int(m_cfg.volume * 100 + 0.5f)) + "%", 1200); break; }
 				if (k == SDLK_EQUALS || k == SDLK_PLUS || k == SDLK_KP_PLUS) { m_cfg.volume = std::min(1.0f, m_cfg.volume + 0.1f); message(tr("Volumen ", "Volume ") + std::to_string(int(m_cfg.volume * 100 + 0.5f)) + "%", 1200); break; }
 				if (in_game)
@@ -1025,7 +1060,11 @@ int app::run()
 	m_base = bp ? bp : ".";
 	SDL_free(bp);
 	m_cfgpath = path_join(m_base, "wwf_recomp.ini");
+	if (detect_steam_deck()) g_steam_deck = true;
+	// first run on a Steam Deck: its defaults (load_config writes them out as the new ini)
+	if (g_steam_deck && !file_exists(m_cfgpath)) m_cfg.deck_defaults();
 	load_config(m_cfgpath, m_cfg);
+	if (g_steam_deck) std::fprintf(stderr, "Steam Deck\n");
 	set_language(m_cfg.lang);
 
 	open_window();
@@ -1081,8 +1120,11 @@ int main(int argc, char **argv)
 	try
 	{
 		app a;
-		for (int i = 1; i + 1 < argc; i++)
-			if (std::string(argv[i]) == "--game") a.m_start_game = argv[i + 1];
+		for (int i = 1; i < argc; i++)
+		{
+			if (std::string(argv[i]) == "--game" && i + 1 < argc) a.m_start_game = argv[i + 1];
+			if (std::string(argv[i]) == "--deck") g_steam_deck = true;   // Steam Deck profile anywhere
+		}
 		return a.run();
 	}
 	catch (const std::exception &e)
