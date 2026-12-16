@@ -45,10 +45,10 @@ static const char *aspect_name(int a)
 	static const char *en[ASPECT_COUNT] = { "4:3 original", "16:9 widescreen", "16:10 widescreen", "Fill the window", "Fill, crop the sides" };
 	return (g_lang_en ? en : es)[std::clamp(a, 0, ASPECT_COUNT - 1)];
 }
-static const char *hk_menu_name(int v)
+const char *hk_menu_name(int v)
 {
-	static const char *n[HKM_COUNT] = { "Back + Start", "Guide", "L3 + R3" };
-	static const char *deck[HKM_COUNT] = { "View + Menu", "Steam", "L3 + R3" };
+	static const char *n[HKM_COUNT] = { "Back + Start", "Guide", "L3 + R3", "Start (coin/start: Back)" };
+	static const char *deck[HKM_COUNT] = { "View + Menu", "Steam", "L3 + R3", "Menu (coin/start: View)" };
 	return (g_steam_deck ? deck : n)[std::clamp(v, 0, HKM_COUNT - 1)];
 }
 static const char *hk_shader_name(int v)
@@ -681,7 +681,8 @@ void app::draw_launcher(ui_canvas &c)
 			c.text_wrap(F_BODY, 20 * S, px + 26 * S, ly + 6 * S, pw - 52 * S, m_why[size_t(gi)], kGold, 1);
 		else if (gsel)
 			c.text_wrap(F_BODY, 20 * S, px + 26 * S, ly + 6 * S, pw - 52 * S,
-			            tr("A / Intro: jugar.  Durante la partida, Esc o Back+Start abren el menu.", "A / Enter: play.  While playing, Esc or Back+Start open the menu."), kDim, 1);
+			            tr("A / Intro: jugar.  Durante la partida, Esc o ", "A / Enter: play.  While playing, Esc or ") + std::string(hk_menu_name(m_cfg.hk_menu)) +
+			                tr(" abren el menu.", " open the menu."), kDim, 1);
 	}
 	draw_footer(c, false);
 }

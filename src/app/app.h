@@ -21,7 +21,8 @@ constexpr int PLAYERS = 2;
 // pad inputs: SDL_GameControllerButton values, plus the triggers
 enum { PAD_NONE = -1, PAD_LT = 100, PAD_RT = 101 };
 // pad shortcuts
-enum { HKM_BACK_START, HKM_GUIDE, HKM_L3_R3, HKM_COUNT };
+// HKM_START: Start alone (the Steam Deck's Menu button); the game's coin + start move to Back (View)
+enum { HKM_BACK_START, HKM_GUIDE, HKM_L3_R3, HKM_START, HKM_COUNT };
 enum { HKS_NONE, HKS_R3, HKS_L3, HKS_BACK_RB, HKS_BACK_LB, HKS_COUNT };
 // picture shapes (config::aspect)
 constexpr int ASPECT_COUNT = 5;
@@ -58,6 +59,7 @@ struct config
 	int pad[ACT_COUNT][2];        // two pad inputs per action, shared by every pad
 	int hk_menu = HKM_BACK_START;
 	int hk_shader = HKS_R3;
+	int deck_profile = 0;         // Steam Deck defaults applied (revision; deck_defaults() when older)
 	config() { reset_keys(); reset_pad(); }
 	void reset_keys();
 	void reset_pad();
@@ -67,6 +69,7 @@ struct config
 const char *action_name(int a);          // localised
 const char *pad_input_name(int p);       // "A", "RB", "LT"...
 const char *shader_name(int i);
+const char *hk_menu_name(int v);         // the pad's menu shortcut, as shown
 std::string app_version();
 
 class app
@@ -180,6 +183,7 @@ private:
 	double m_frame_time = 0;              // when the newest game frame was due
 	double m_last_present = 0;
 	int m_start_hold[4] = {};             // frames the start key is held (start = coin key: coin, then start)
+	int m_pad_hold[4] = {};               // the same for a pad button bound to both
 
 	// menu state
 	int m_page = 0, m_row = 0, m_scroll = 0;

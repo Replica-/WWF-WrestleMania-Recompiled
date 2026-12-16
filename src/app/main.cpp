@@ -76,13 +76,20 @@ bool g_steam_deck = false;
 // Steam Deck, first run: fullscreen on its 1280x800 (16:10) screen, the wide picture filling it
 // without stretching (a few columns cropped at each side; the status bar stays whole), the
 // triggers bound too (L2 block, R2 run: comfortable on the Deck's grips). The face buttons and
-// bumpers keep the pad layout (Steam Input presents the Deck as an Xbox-style pad).
+// bumpers keep the pad layout (Steam Input presents the Deck as an Xbox-style pad). The Deck has
+// no Esc key: its Menu button (Start) opens the pause menu, and View drops a coin and presses
+// start (held: coin, then start).
+constexpr int DECK_PROFILE = 1;          // raise when the Deck defaults change: applied once more
 void config::deck_defaults()
 {
 	fullscreen = true;
 	aspect = 4;
 	pad[ACT_BLOCK][1] = PAD_LT;
 	pad[ACT_RUN][1] = PAD_RT;
+	hk_menu = HKM_START;
+	pad[ACT_START][0] = pad[ACT_COIN][0] = SDL_CONTROLLER_BUTTON_BACK;
+	pad[ACT_START][1] = pad[ACT_COIN][1] = PAD_NONE;
+	deck_profile = DECK_PROFILE;
 }
 
 static bool detect_steam_deck()
@@ -206,7 +213,8 @@ static void save_config(const std::string &path, config &c)
 	for (int i = 0; i < ACT_COUNT; i++)
 		f << "pad_" << kActKeys[i] << "=" << c.pad[i][0] << "," << c.pad[i][1] << "\n";
 	f << "# menu: 0 Back+Start, 1 Guide, 2 L3+R3   shader: 0 none, 1 R3, 2 L3, 3 Back+RB, 4 Back+LB\nhotkey_menu=" << c.hk_menu
-	  << "\nhotkey_shader=" << c.hk_shader << "\n\n[keys]\n# nombres de tecla SDL (https://wiki.libsdl.org/SDL2/SDL_Scancode)\n";
+	  << "\nhotkey_shader=" << c.hk_shader
+	  << "\n# Steam Deck defaults applied (revision); 0 applies them again on the Deck\ndeck_profile=" << c.deck_profile << "\n\n[keys]\n# nombres de tecla SDL (https://wiki.libsdl.org/SDL2/SDL_Scancode)\n";
 	for (int p = 0; p < PLAYERS; p++)
 		for (int i = 0; i < ACT_COUNT; i++)
 			f << "p" << (p + 1) << "_" << kActKeys[i] << "=" << SDL_GetScancodeName(c.keys[p][i]) << "\n";
@@ -246,6 +254,7 @@ static void load_config(const std::string &path, config &c)
 		else if (k == "country") c.dips.country = std::clamp(iv, 0, 2);
 		else if (k == "hotkey_menu") c.hk_menu = std::clamp(iv, 0, HKM_COUNT - 1);
 		else if (k == "hotkey_shader") c.hk_shader = std::clamp(iv, 0, HKS_COUNT - 1);
+		else if (k == "deck_profile") c.deck_profile = iv;
 		else if (k.rfind("pad_", 0) == 0)
 		{
 			for (int i = 0; i < ACT_COUNT; i++)
@@ -589,7 +598,8 @@ void app::poll_events()
 				                   held(SDL_CONTROLLER_BUTTON_START) && held(SDL_CONTROLLER_BUTTON_BACK)) ||
 				                  (m_cfg.hk_menu == HKM_GUIDE && b == SDL_CONTROLLER_BUTTON_GUIDE) ||
 				                  (m_cfg.hk_menu == HKM_L3_R3 && (b == SDL_CONTROLLER_BUTTON_LEFTSTICK || b == SDL_CONTROLLER_BUTTON_RIGHTSTICK) &&
-				                   held(SDL_CONTROLLER_BUTTON_LEFTSTICK) && held(SDL_CONTROLLER_BUTTON_RIGHTSTICK));
+				                   held(SDL_CONTROLLER_BUTTON_LEFTSTICK) && held(SDL_CONTROLLER_BUTTON_RIGHTSTICK)) ||
+				                  (m_cfg.hk_menu == HKM_START && b == SDL_CONTROLLER_BUTTON_START);
 				bool shader_combo = (m_cfg.hk_shader == HKS_R3 && b == SDL_CONTROLLER_BUTTON_RIGHTSTICK && !held(SDL_CONTROLLER_BUTTON_LEFTSTICK)) ||
 				                    (m_cfg.hk_shader == HKS_L3 && b == SDL_CONTROLLER_BUTTON_LEFTSTICK && !held(SDL_CONTROLLER_BUTTON_RIGHTSTICK)) ||
 				                    (m_cfg.hk_shader == HKS_BACK_RB && b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER && held(SDL_CONTROLLER_BUTTON_BACK)) ||
@@ -707,7 +717,19 @@ cabinet_inputs app::gather_inputs()
 		if (size_t(p) < m_pads.size())
 		{
 			SDL_GameController *c = m_pads[size_t(p)];
-			for (int a = 0; a < ACT_COUNT; a++) v[a] = v[a] || pad_input_down(c, m_cfg.pad[a][0]) || pad_input_down(c, m_cfg.pad[a][1]);
+			// Start alone opens the menu (HKM_START): it is no game input then
+			auto down = [&](int in) { return !(m_cfg.hk_menu == HKM_START && in == SDL_CONTROLLER_BUTTON_START) && pad_input_down(c, in); };
+			for (int a = 0; a < ACT_COUNT; a++) v[a] = v[a] || down(m_cfg.pad[a][0]) || down(m_cfg.pad[a][1]);
+			// start and coin on the same pad button (Steam Deck: View): a press drops a coin,
+			// then presses start while held, like the shared key below
+			int ps = m_cfg.pad[ACT_START][0];
+			if (ps != PAD_NONE && ps == m_cfg.pad[ACT_COIN][0] && down(ps))
+			{
+				int t = m_pad_hold[p]++;
+				v[ACT_COIN] = t < 6;
+				v[ACT_START] = t >= 12;
+			}
+			else m_pad_hold[p] = 0;
 			int ax = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), ay = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
 			v[ACT_UP] |= ay < -12000; v[ACT_DOWN] |= ay > 12000; v[ACT_LEFT] |= ax < -12000; v[ACT_RIGHT] |= ax > 12000;
 			// the menu shortcut is not a coin + start
@@ -777,7 +799,7 @@ bool app::start_game(int index, bool net_client)
 	if (m_audio) SDL_ClearQueuedAudio(m_audio);
 	if (!m_net_game)
 		message(m_pads.empty() ? tr("Esc: menu (controles, video)", "Esc: menu (controls, video)")
-		                       : tr("Esc o Back+Start: menu (controles, video)", "Esc or Back+Start: menu (controls, video)"), 3500);
+		                       : tr("Esc o ", "Esc or ") + std::string(hk_menu_name(m_cfg.hk_menu)) + tr(": menu (controles, video)", ": menu (controls, video)"), 3500);
 	return true;
 }
 
@@ -1061,9 +1083,13 @@ int app::run()
 	SDL_free(bp);
 	m_cfgpath = path_join(m_base, "wwf_recomp.ini");
 	if (detect_steam_deck()) g_steam_deck = true;
-	// first run on a Steam Deck: its defaults (load_config writes them out as the new ini)
-	if (g_steam_deck && !file_exists(m_cfgpath)) m_cfg.deck_defaults();
 	load_config(m_cfgpath, m_cfg);
+	// on a Steam Deck: its defaults, once (also over an ini from before they existed)
+	if (g_steam_deck && m_cfg.deck_profile < DECK_PROFILE)
+	{
+		m_cfg.deck_defaults();
+		save_config(m_cfgpath, m_cfg);
+	}
 	if (g_steam_deck) std::fprintf(stderr, "Steam Deck\n");
 	set_language(m_cfg.lang);
 
