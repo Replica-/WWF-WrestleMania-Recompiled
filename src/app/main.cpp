@@ -92,12 +92,29 @@ void config::deck_defaults()
 	deck_profile = DECK_PROFILE;
 }
 
-static bool detect_steam_deck()
+// Steam Deck: Steam's own variables (not always passed on, e.g. a game started from the
+// desktop or through some launchers), the hardware (Valve's board in the firmware tables;
+// under Proton through Wine's Z: drive), or a gamescope session (SteamOS Game Mode). Returns
+// why, or nullptr.
+static std::string trim(std::string s);
+static std::string first_line(const char *path)
 {
-	const char *d = getenv("SteamDeck");
-	if (d && std::strcmp(d, "1") == 0) return true;
-	const char *os = getenv("SteamOS");
-	return os && std::strcmp(os, "1") == 0;
+	std::ifstream f(path);
+	std::string s;
+	if (f) std::getline(f, s);
+	return trim(s);
+}
+
+static const char *detect_steam_deck()
+{
+	auto env_is = [](const char *n, const char *v) { const char *e = getenv(n); return e && std::strcmp(e, v) == 0; };
+	if (env_is("SteamDeck", "1")) return "SteamDeck=1";
+	if (env_is("SteamOS", "1")) return "SteamOS=1";
+	for (const char *p : { "/sys/devices/virtual/dmi/id/board_vendor", "Z:\\sys\\devices\\virtual\\dmi\\id\\board_vendor" })
+		if (first_line(p) == "Valve") return "Valve hardware";
+	const char *desk = getenv("XDG_CURRENT_DESKTOP");
+	if (getenv("GAMESCOPE_WAYLAND_DISPLAY") || (desk && std::strstr(desk, "gamescope"))) return "gamescope session";
+	return nullptr;
 }
 
 const char *action_name(int a)
@@ -567,6 +584,7 @@ void app::poll_events()
 			case SDL_QUIT: m_quit = true; break;
 			case SDL_WINDOWEVENT:
 				if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED && m_screen == screen::setup) refresh_availability();
+				if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) std::fprintf(stderr, "window size %dx%d\n", e.window.data1, e.window.data2);
 				break;
 			case SDL_CONTROLLERDEVICEADDED:
 				if (SDL_GameController *c = SDL_GameControllerOpen(e.cdevice.which)) m_pads.push_back(c);
@@ -1082,7 +1100,9 @@ int app::run()
 	m_base = bp ? bp : ".";
 	SDL_free(bp);
 	m_cfgpath = path_join(m_base, "wwf_recomp.ini");
-	if (detect_steam_deck()) g_steam_deck = true;
+	const char *deck_why = detect_steam_deck();
+	if (deck_why) g_steam_deck = true;
+	std::fprintf(stderr, "Steam Deck: %s\n", g_steam_deck ? (deck_why ? deck_why : "--deck") : "no");
 	load_config(m_cfgpath, m_cfg);
 	// on a Steam Deck: its defaults, once (also over an ini from before they existed)
 	if (g_steam_deck && m_cfg.deck_profile < DECK_PROFILE)
@@ -1090,10 +1110,19 @@ int app::run()
 		m_cfg.deck_defaults();
 		save_config(m_cfgpath, m_cfg);
 	}
-	if (g_steam_deck) std::fprintf(stderr, "Steam Deck\n");
 	set_language(m_cfg.lang);
 
 	open_window();
+	{
+		int ww = 0, wh = 0, dw = 0, dh = 0;
+		SDL_GetWindowSize(m_win, &ww, &wh);
+		if (m_gl.ok()) SDL_GL_GetDrawableSize(m_win, &dw, &dh);
+		else if (m_ren) SDL_GetRendererOutputSize(m_ren, &dw, &dh);
+		SDL_DisplayMode dm{};
+		SDL_GetDesktopDisplayMode(0, &dm);
+		std::fprintf(stderr, "window %dx%d, drawable %dx%d, desktop %dx%d, fullscreen %d, aspect setting %d, %s\n", ww, wh, dw, dh,
+		             dm.w, dm.h, int(m_cfg.fullscreen), m_cfg.aspect, m_gl.ok() ? "OpenGL" : "SDL renderer");
+	}
 	SDL_StopTextInput();
 	SDL_AudioSpec want{}, have{};
 	want.freq = 48000;
@@ -1133,7 +1162,20 @@ int app::run()
 int main(int argc, char **argv)
 {
 	SDL_SetMainReady();
-#ifndef _WIN32
+#ifdef _WIN32
+	// a GUI program has no stderr (started from Explorer, Steam or Proton): keep the messages
+	// in a log next to the program, unless they are redirected
+	{
+		HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
+		if (h == nullptr || h == INVALID_HANDLE_VALUE || GetFileType(h) == FILE_TYPE_UNKNOWN)
+			if (char *bp = SDL_GetBasePath())
+			{
+				std::string log = std::string(bp) + "wwf_recomp.log";
+				SDL_free(bp);
+				if (std::freopen(log.c_str(), "w", stderr)) std::setvbuf(stderr, nullptr, _IONBF, 0);
+			}
+	}
+#else
 	// started from a file manager or Steam: keep the messages in a log next to the program
 	if (!isatty(2))
 		if (char *bp = SDL_GetBasePath())
