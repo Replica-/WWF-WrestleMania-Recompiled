@@ -156,8 +156,8 @@ static const struct { u32 off; u8 from, to; } wwf_wide_patch[] = {
 	{ 0x0daa9, 0x00, 0x01 },   // FF86D540 WRESTLE2.ASM:1016
 	{ 0x0db10, 0xdd, 0x55 },   // FF86D880 WRESTLE2.ASM:1058
 	{ 0x0db11, 0x00, 0x01 },   // FF86D880 WRESTLE2.ASM:1058
-	{ 0x0db7a, 0xad, 0x25 },   // FF86DBD0 WRESTLE2.ASM:1103
-	{ 0x0db7b, 0x00, 0x01 },   // FF86DBD0 WRESTLE2.ASM:1103
+	{ 0x0db7a, 0xad, 0xf5 },   // FF86DBD0 WRESTLE2.ASM:1103 (getup meter on screen: 173+120-48)
+	{ 0x0db7b, 0x00, 0x00 },   // FF86DBD0 WRESTLE2.ASM:1103
 	{ 0x0e1c2, 0x27, 0x1d },   // FF870E10 WRESTLE2.ASM:2116
 	{ 0x0e228, 0x68, 0x98 },   // FF871140 WRESTLE2.ASM:2164
 	{ 0x1e29e, 0xb0, 0x28 },   // FF8F14F0 ATTRACT.ASM:288
@@ -217,12 +217,15 @@ static const struct { u32 off; u8 from, to; } wwf_wide_patch[] = {
 // with build_wwf.sh --widescreen); false for any other program, which is left alone.
 static bool wwf_make_wide(std::vector<u8> &program)
 {
+	// older widescreen builds parked the getup meters at the very edges (173+120 = 0x125),
+	// where a Steam Deck's fill crop hides them: they count as widescreen and get the new value
+	auto old_wide = [](u32 off, u8 v) { return (off == 0x0db7a && v == 0x25) || (off == 0x0db7b && v == 0x01); };
 	bool orig = true, wide = true;
 	for (auto &x : wwf_wide_patch)
 	{
 		if (x.off >= program.size()) return false;
 		orig = orig && program[x.off] == x.from;
-		wide = wide && program[x.off] == x.to;
+		wide = wide && (program[x.off] == x.to || old_wide(x.off, program[x.off]));
 	}
 	if (!orig && !wide) return false;
 	for (auto &x : wwf_wide_patch) program[x.off] = x.to;

@@ -18,7 +18,8 @@ from rev 1.30 with a byte patch (games.cpp wwf_wide_patch):
   DISPLAY.ASM   DMA windows: page 0 rows 0-301, page 1 rows 512-813, columns 0-639
   MAIN.ASM      the page erase clears 151 x 2 rows instead of 127 x 2
   WRESTLE2.ASM  camera aims CAM_UP (10) lines higher; its "front fence" limit moves 48 up;
-                the getup meters park and slide in 120 pixels further out
+                the getup meters park 120 pixels further out and slide in to
+                METER_IN pixels inside the new screen edges
   WRESTLE.ASM   start position of the camera, CAM_UP lines higher
   DISPLAY.ASM   object pool (700 instead of 350) and main DMA queue moved to free RAM
   DIAG.ASM      the diagnostics' own padding SCRXFUDGE 56 -> 120, like SCRNXP
@@ -31,6 +32,7 @@ import os
 import sys
 
 CAM_UP = 10  # lines the camera aims and starts above the original (the screen has 48 more)
+METER_IN = 48  # the getup meters stop this far inside the widescreen edges
 
 # (file, original line text, widescreen text, expected count); lines end in CRLF
 EDITS = [
@@ -74,7 +76,9 @@ EDITS = [
                     '\tmovi\tWIDE_DMAQ0T,a4\t\t;A4=*DMAQ for new data (Top) (widescreen)', 1),
     ('MAIN.ASM', '\tmovi\t[127,1],b7\t\t;Rows:Columns',
                  '\tmovi\t[151,1],b7\t\t;Rows:Columns (widescreen: 302 lines)', 1),
-    ('WRESTLE2.ASM', 'ONSCR_X\t\tequ\t173\r\n', 'ONSCR_X\t\tequ\t173+120\t;widescreen\r\n', 1),
+    # on screen the getup meters sit METER_IN pixels inside the new edges, so a 16:10 screen
+    # that fills its height (Steam Deck: about 35 columns cropped each side) still shows them
+    ('WRESTLE2.ASM', 'ONSCR_X\t\tequ\t173\r\n', 'ONSCR_X\t\tequ\t173+120-%d\t;widescreen\r\n' % METER_IN, 1),
     ('WRESTLE2.ASM', 'OFFSCR_X\tequ\t221\r\n', 'OFFSCR_X\tequ\t221+120\t;widescreen\r\n', 1),
     # the camera aims and starts CAM_UP lines higher than the original: less than the 48 extra
     # lines at the top, so the view sits a little lower (more ring, less crowd). The front fence
