@@ -110,8 +110,14 @@ private:
 	static constexpr int PIC_UPPER = 528;   // serial PIC game number
 
 	bool m_wide = false;
-	bool wide_full_now();         // WWF widescreen: is a match on (show all 512 columns)?
+	bool wide_full_now();         // WWF widescreen: is a match on (show the whole page)?
 	int m_ingame_frames = 0;
+	bool round_wipe_now();        // WWF widescreen: the tile wipe between rounds (4:3 only)
+	int m_wipe_hold = 0;
+	// 0 = the 4:3 view, 1 = the whole page; moves a step a frame, so the view zooms between
+	// them instead of jumping (display only)
+	float m_zoom = 0.0f;
+	std::vector<u32> m_zoom_a, m_zoom_b;   // the 4:3 frame and the whole page while zooming
 	// widescreen 4:3 screens: fill around the picture with its mirrored, blurred edges
 	bool m_side_fill = true;
 	std::vector<float> m_fill_lv[5];   // blur pyramid of the 4:3 picture (RGB floats)

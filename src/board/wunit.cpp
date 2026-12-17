@@ -140,13 +140,19 @@ void wunit_machine::capture_frame()
 		w = WIDE_W; h = WIDE_H;
 		if (w != m_vis_w || h != m_vis_h) { m_vis_w = w; m_vis_h = h; m_frame.assign(size_t(w) * h, 0); }
 		int base = m_video.display_row(vis.min_y) >= 128 ? WIDE_PAGE1 : 0;
-		m_cam_view = wide_full_now();
-		if (m_cam_view)
-		{
+		// the whole page during a match; the 4:3 view otherwise and during the tile wipe between
+		// rounds (it covers only the original 400 x 254). The view zooms between the two over
+		// ZOOM_FRAMES frames instead of jumping.
+		constexpr float ZOOM_FRAMES = 20.0f;
+		// Out of a match it cuts straight to 4:3, as the game cuts to its next screen.
+		const bool match = wide_full_now(), wipe = round_wipe_now();   // both run every frame
+		m_zoom = !match ? 0.0f : !wipe ? std::min(1.0f, m_zoom + 1.0f / ZOOM_FRAMES) : std::max(0.0f, m_zoom - 1.0f / ZOOM_FRAMES);
+		m_cam_view = m_zoom >= 1.0f;
+		auto page = [&](u32 *out) {
 			for (int y = 0; y < h; y++)
 			{
 				const u16 *src = m_video.big_row(base + y);
-				u32 *dst = &m_frame[size_t(y) * w];
+				u32 *dst = out + size_t(y) * w;
 				for (int x = 0; x < w; x++) dst[x] = (src[x] & 0x8000) ? 0xff000000u : m_pens[src[x] & 0x7fff];
 				if (m_video.translucent())
 					for (int x = 0; x < w; x++)
@@ -155,6 +161,10 @@ void wunit_machine::capture_frame()
 						if (m_video.translucent_at(m_video.big_index(base + y, x), src[x], bg, col)) dst[x] = mix(bg, col);
 					}
 			}
+		};
+		if (m_cam_view)
+		{
+			page(m_frame.data());
 			if (m_hole_check)
 			{
 				// tests: the game erases a page by copying video RAM rows 510-511 over it (they
@@ -246,6 +256,45 @@ void wunit_machine::capture_frame()
 				}
 			}
 			if (m_side_fill) fill_sides(ox, pw);
+			if (m_zoom > 0.0f)
+			{
+				// between the 4:3 view (scale s0, the original screen in the middle) and the whole
+				// page (scale 1): the page at scale s, page x w/2 kept in the middle and row 0 at
+				// the top. Outside the original screen the page (arena; stale or black during the
+				// wipe) blends with the 4:3 view's fill at the same page point.
+				m_zoom_a = m_frame;
+				m_zoom_b.resize(size_t(w) * h);
+				page(m_zoom_b.data());
+				const float e = m_zoom * m_zoom * (3.0f - 2.0f * m_zoom);   // ease in and out
+				const float s0 = float(h) / float(SH), s = s0 + (1.0f - s0) * e, cx = 0.5f * float(w);
+				auto sharp = [](float sc, float sz, int n, int &i0, int &i1, float &f) {
+					const float fl = std::floor(sc);
+					i0 = std::clamp(int(fl), 0, n - 1); i1 = std::clamp(int(fl) + 1, 0, n - 1);
+					f = std::clamp((sc - fl - 0.5f) * sz + 0.5f, 0.0f, 1.0f);
+				};
+				const u32 *b = m_zoom_b.data();
+				for (int y = 0; y < h; y++)
+				{
+					const float py = (float(y) + 0.5f) / s - 0.5f;
+					int y0, y1; float fy;
+					sharp(py, s, h, y0, y1, fy);
+					const int ay = std::clamp(int((py + 0.5f) * s0), 0, h - 1);
+					for (int x = 0; x < w; x++)
+					{
+						const float px = (float(x) + 0.5f - cx) / s + cx - 0.5f;
+						int x0, x1; float fx;
+						sharp(px, s, w, x0, x1, fx);
+						u32 c = lerp(lerp(b[size_t(y0) * w + x0], b[size_t(y0) * w + x1], fx), lerp(b[size_t(y1) * w + x0], b[size_t(y1) * w + x1], fx), fy);
+						const bool in43 = px > float(WIDE_PAD) - 0.5f && px < float(WIDE_PAD + SW) - 0.5f && py < float(SH) - 0.5f;
+						if (!in43)
+						{
+							const int ax = std::clamp(int((px + 0.5f - cx) * s0 + cx), 0, w - 1);
+							c = lerp(m_zoom_a[size_t(ay) * w + ax], c, e);
+						}
+						m_frame[size_t(y) * w + x] = c;
+					}
+				}
+			}
 		}
 		m_video.next_frame();
 		m_frames++;
@@ -510,6 +559,22 @@ bool wunit_machine::wide_full_now()
 	}
 	else m_ingame_frames = 0;
 	return m_ingame_frames >= WIDE_DELAY;
+}
+
+// WWF widescreen: the tile wipe between rounds (LIFEBAR.ASM: CLOSE_VERT_SCREEN_LINE, then
+// OPEN_VERT_SCREEN_LINE) draws 8 strips of 50 x 256 over the original 400 x 254 screen only;
+// the rest of the wide page is left stale or black. It runs while WHICH_SCREEN (SCREEN.ASM BSSX,
+// 0x011640F0 in rev 1.30) points at LINES_VERT (0xFF9C64B0). The view keeps 4:3 for WIPE_HOLD
+// frames after it, so the short gap between closing and opening does not zoom out and back.
+// Display only. Called once per frame.
+bool wunit_machine::round_wipe_now()
+{
+	static constexpr int WIPE_HOLD = 40;
+	constexpr size_t i = (0x011640F0 - 0x01000000) >> 4;
+	const u32 which = u32(m_ram[i]) | (u32(m_ram[i + 1]) << 16);
+	if (which == 0xFF9C64B0u) m_wipe_hold = WIPE_HOLD;
+	else if (m_wipe_hold > 0) m_wipe_hold--;
+	return m_wipe_hold > 0;
 }
 
 // WWF WrestleMania: the board reorders its I/O words depending on the value written to the
